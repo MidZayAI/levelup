@@ -1,0 +1,136 @@
+// Game rules: habits, XP, levels, bosses, streaks, perfect days.
+import * as S from './store.js';
+import { clone, today, addD, isWk, wkStart, daysBetween, sum, uid } from './util.js';
+
+const st = (id, text) => ({ id, text, done: null });
+export const DEF = {
+  habits: [
+    { id: 'teeth_am', name: 'Brush teeth (morning)', xp: 5, sched: 'daily', icon: 'star' },
+    { id: 'weigh', name: 'Weigh in', xp: 5, sched: 'daily', kind: 'weight', icon: 'scale' },
+    { id: 'sciatica', name: 'Sciatica stretches', xp: 15, sched: 'daily', icon: 'bolt' },
+    { id: 'groin', name: 'Groin stretches before hoops', xp: 10, sched: 'weekdays', icon: 'bolt' },
+    { id: 'hoops', name: 'Basketball session', xp: 40, sched: 'weekdays', icon: 'ball' },
+    { id: 'workout', name: 'Workout', xp: 50, sched: 'weekly', per: 2, icon: 'lift' },
+    { id: 'apply', name: 'Job application sent', xp: 10, sched: 'counter', icon: 'goal' },
+    { id: 'teeth_pm', name: 'Brush teeth (night)', xp: 5, sched: 'daily', icon: 'star' },
+  ],
+  goals: [
+    { id: 'career', name: 'Find a long-term career path', why: 'So the next job is a stepping stone, not autopilot.', steps: [
+      st('c1', 'Watch 2 "day in the life of an electrician" videos and write what you liked and hated'),
+      st('c2', 'Talk to one working electrician for 15 minutes'),
+      st('c3', 'Contact your local American Job Center about pre-apprenticeships'),
+      st('c4', 'Pick 2 other paths to compare with electrician'),
+      st('c5', 'Do the same research for those 2 paths'),
+      st('c6', 'Choose one path to try for 30 days')] },
+    { id: 'job', name: 'Land a job (temporary)', why: 'Money and structure while the bigger plan keeps moving.', steps: [
+      st('j1', 'Update your resume'), st('j2', 'Pick 3 kinds of jobs to apply for'),
+      st('j3', 'Send 10 applications (count them on Today)'), st('j4', 'Once hired: set a "this job is temporary" check-in date')] },
+    { id: 'social', name: 'Be more social with friends', why: '', steps: [
+      st('s1', 'Text one friend just to talk'), st('s2', 'Reply to a group chat you have been ignoring'),
+      st('s3', 'Make one plan to hang out'), st('s4', 'Go to one pickup game or group thing with new people')] },
+    { id: 'therapy', name: 'Start therapy', why: '', steps: [
+      st('t1', 'Spend 10 minutes looking up low-cost or sliding-scale therapy near you'),
+      st('t2', 'Write down 3 things you want help with'), st('t3', 'Call or book one first appointment')] },
+  ],
+  ex: {},
+  sound: true,
+  dailyGoal: 100,
+};
+
+// ---------- config ----------
+export function cfg() { const c = S.get('config/main'); return c ? { ...clone(DEF), ...clone(c) } : clone(DEF); }
+export function saveCfg(c) { S.put('config/main', c); }
+export const hab = (c, id) => c.habits.find(h => h.id === id);
+
+// ---------- game state ----------
+const GDEF = { freezeBonus: 0, chests: {}, quests: {}, league: { tier: 0, week: null, last: null, seen: true }, boostUntil: 0, seenSaved: null };
+export function game() { const g = S.get('game/state'); return g ? { ...clone(GDEF), ...clone(g) } : clone(GDEF); }
+export function saveGame(g) { S.put('game/state', g); }
+
+// ---------- days ----------
+export const days = () => S.list('days');
+export const day = s => clone(S.get('days/' + s)) || { done: {}, cnt: {}, weight: null, perfect: 0 };
+export const req = (c, s) => c.habits.filter(h => h.sched === 'daily' || (h.sched === 'weekdays' && isWk(s)));
+export const dayXP = d => d ? sum(Object.values(d.done || {})) + (d.perfect || 0) : 0;
+export function recalc(c, s, d) {
+  const r = req(c, s);
+  const all = r.length && r.every(h => d.done[h.id]);
+  const base = sum(c.habits.map(h => d.done[h.id] || 0));
+  d.perfect = all ? Math.round(base * 0.5) : 0;
+  return d;
+}
+export function saveDay(s, d) { recalc(cfg(), s, d); S.put('days/' + s, d); }
+export const boosted = () => Date.now() < (game().boostUntil || 0);
+export const mult = () => (boosted() ? 2 : 1);
+
+// Add XP under a key for a day. Returns xp actually given.
+export function award(s, key, xp, { noBoost = false } = {}) {
+  const d = day(s); const x = Math.round(xp * (noBoost ? 1 : mult()));
+  d.done[key] = (d.done[key] || 0) + x; saveDay(s, d); return x;
+}
+
+// ---------- goals ----------
+export const allSteps = c => c.goals.flatMap(g => g.steps);
+export const stepsDone = c => allSteps(c).filter(x => x.done).length;
+
+// ---------- levels + bosses ----------
+export const need = L => 100 + 50 * (L - 1);   // XP from level L to L+1
+export const isBoss = n => n % 3 === 0;          // levels 3, 6, 9... are boss gates
+export const isChest = n => n % 5 === 0 && !isBoss(n);
+export const bossesNeeded = n => Math.floor(n / 3); // steps needed to reach level n
+export function totalXP() { return sum(Object.values(days()).map(dayXP)); }
+export function levelInfo(c = cfg()) {
+  const tot = totalXP(), steps = stepsDone(c);
+  let L = 1, rest = tot;
+  while (rest >= need(L) && steps >= bossesNeeded(L + 1)) { rest -= need(L); L++; }
+  const gated = rest >= need(L) && steps < bossesNeeded(L + 1);
+  return { tot, L, need: need(L), rest: Math.min(rest, need(L)), banked: Math.max(0, rest - need(L)), gated, steps };
+}
+
+// ---------- streaks ----------
+export function counts(c, s, d) {
+  if (!d) return false;
+  const r = req(c, s);
+  if (!r.length) return dayXP(d) > 0;
+  return r.filter(h => d.done[h.id]).length >= Math.ceil(r.length * 0.6);
+}
+export function streakInfo(c = cfg(), g = game()) {
+  const D = days(), ks = Object.keys(D).sort(), T = today();
+  let s = 0, best = 0, fr = 1 + (g.freezeBonus || 0), run = 0, cur = ks[0] || T;
+  const used = [], hist = {};
+  while (cur < T) {
+    if (counts(c, cur, D[cur])) { s++; run++; hist[cur] = 'on'; if (run % 7 === 0 && fr < 5) fr++; }
+    else if (fr > 0 && s > 0) { fr--; used.push(cur); hist[cur] = 'frz'; }
+    else { s = 0; run = 0; hist[cur] = 'off'; }
+    best = Math.max(best, s);
+    cur = addD(cur, 1);
+  }
+  const todayOk = counts(c, T, D[T]);
+  if (todayOk) { s++; hist[T] = 'on'; }
+  best = Math.max(best, s);
+  return { s, best, fr, todayOk, used, hist };
+}
+
+// ---------- shooting + lifting helpers ----------
+export const shotsOf = r => r.reduce((a, x) => [a[0] + x.m, a[1] + x.a], [0, 0]);
+export const pct = (m, a) => (a ? Math.round(m / a * 100) : 0);
+export const shootList = () => Object.entries(S.list('shoot')).map(([id, v]) => ({ id, ...v })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+export function shTarget() {
+  const l = shootList().slice(-3);
+  if (!l.length) return 40;
+  const avg = sum(l.map(s => { const [m, t] = shotsOf(s.rounds); return m / t * 100; })) / l.length;
+  return Math.min(95, Math.round(avg) + 2);
+}
+export const liftList = () => Object.entries(S.list('lift')).map(([id, v]) => ({ id, ...v })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+export const cellV = (w, n, r, ab) => { const v = w.ss?.[n]?.[r]?.[ab]; return typeof v === 'number' ? v : null; };
+export function lfTarget(n, r, ab) {
+  const L = liftList().reverse();
+  const vals = L.map(w => cellV(w, n, r, ab)).filter(v => v != null);
+  if (!vals.length) return null;
+  const gap = L[0] ? daysBetween(L[0].date, today()) : 0;
+  if (gap > 30) return Math.max(1, Math.round(Math.max(...vals.slice(0, 3)) * 0.8));
+  return vals[0] + 1;
+}
+export const weekCount = (id, ws) => { let n = 0; for (let i = 0; i < 7; i++) { const d = S.get('days/' + addD(ws, i)); if (d && d.done[id]) n++; } return n; };
+export const weekXP = ws => { let n = 0; for (let i = 0; i < 7; i++) n += dayXP(S.get('days/' + addD(ws, i))); return n; };
+export { wkStart, uid };
