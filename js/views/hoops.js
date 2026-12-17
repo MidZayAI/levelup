@@ -20,9 +20,9 @@ export function render(el, ctx) {
   <div class="card">
     <div class="row" style="align-items:flex-end;gap:18px;flex-wrap:wrap">
       <div class="bignum${a && p >= tg ? ' hit' : ''}">${a ? p + '%' : '0%'}</div>
-      <div class="sp"><p style="font-weight:800;color:var(--head)">${a ? `${m} of ${a} made · ${sd.rounds.length} round${sd.rounds.length === 1 ? '' : 's'}` : 'How many did you make this round?'}</p>
+      <div class="sp" style="min-width:min(100%,200px)"><p style="font-weight:800;color:var(--head)">${a ? `${m} of ${a} made · ${sd.rounds.length} round${sd.rounds.length === 1 ? '' : 's'}` : 'How many did you make this round?'}</p>
         <p class="mut small">Best session: ${best}% · Tap a number after each round.</p></div>
-      <label class="small mut" style="font-weight:800">Shots per round
+      <label class="small mut" style="font-weight:800;white-space:nowrap">Shots per round
         <select id="shAtt" style="min-height:40px;margin-left:6px">${[5, 10, 15, 20, 25].map(n => `<option${n === sd.att ? ' selected' : ''}>${n}</option>`).join('')}</select></label>
     </div>
     <div class="keys">${Array.from({ length: sd.att + 1 }, (_, i) => `<button class="btn ${i >= Math.ceil(sd.att * tg / 100) ? 'pri' : ''}" data-a="shot" data-m="${i}" aria-label="${i} made">${i}</button>`).join('')}</div>
