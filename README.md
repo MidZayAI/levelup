@@ -18,6 +18,8 @@ It works right away in **local-only mode**, which saves to the browser you use. 
 
 ## 2. Turn on sync with Supabase (free)
 
+> Already done for this copy: it syncs with the Supabase project `levelup` (in the "Level up" organization), signed in with GitHub. The steps below are for reference.
+
 1. Create a free account at https://supabase.com and click **New project**. Pick any name and a strong database password (save it in your password manager), and choose the region closest to you.
 2. When it's ready, open **SQL Editor**, then **New query**. Paste everything from `supabase/schema.sql` and click **Run**.
 3. Open **Project Settings**, then **API**. Copy the **Project URL** and the **anon public** key.

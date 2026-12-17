@@ -1,5 +1,5 @@
 // Offline support: serve the app from cache, refresh it in the background.
-const V = 'levelup-v1';
+const V = 'levelup-v2';
 const FILES = ['./', 'index.html', 'config.js', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
   'js/main.js', 'js/util.js', 'js/store.js', 'js/sync.js', 'js/game.js', 'js/quests.js', 'js/league.js', 'js/fx.js', 'js/import.js',
   'js/views/today.js', 'js/views/path.js', 'js/views/quests.js', 'js/views/league.js', 'js/views/hoops.js', 'js/views/lift.js',

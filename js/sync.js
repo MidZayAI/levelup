@@ -14,6 +14,21 @@ const subs = new Set();
 export const onStatus = fn => { subs.add(fn); fn(status); };
 function setStatus(state, msg = '') { status = { state, msg, at: Date.now() }; subs.forEach(f => f(status)); }
 export const getStatus = () => status;
+
+// The confirmation email links back here with the sign-in tokens after "#". Pick them up, then tidy the address.
+if (configured() && location.hash.includes('access_token=')) {
+  const p = new URLSearchParams(location.hash.slice(1));
+  const at = p.get('access_token');
+  try {
+    const u = JSON.parse(atob(at.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    session = { access_token: at, refresh_token: p.get('refresh_token'), expires_at: Date.now() + (+p.get('expires_in') || 3600) * 1000, user: { id: u.sub, email: u.email } };
+    localStorage.setItem(LS, JSON.stringify(session));
+    status = { state: 'idle', msg: '' };
+  } catch (e) {}
+  history.replaceState(null, '', location.pathname + location.search + '#today');
+} else if (location.hash.includes('error_description=')) {
+  history.replaceState(null, '', location.pathname + location.search + '#settings');
+}
 export const user = () => session?.user || null;
 
 function save(s) { session = s; try { s ? localStorage.setItem(LS, JSON.stringify(s)) : localStorage.removeItem(LS); } catch (e) {} }

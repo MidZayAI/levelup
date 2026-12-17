@@ -21,3 +21,6 @@ alter table public.docs enable row level security;
 drop policy if exists "own rows" on public.docs;
 create policy "own rows" on public.docs for all to authenticated
   using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- Let signed-in users reach the table through the API (the rules above still limit them to their own rows).
+grant select, insert, update, delete on public.docs to authenticated;
