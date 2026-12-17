@@ -138,6 +138,8 @@ async function boot() {
   setTimeout(welcomeMoments, 600);
   const dev = location.hostname === 'localhost' && !location.search.includes('sw=1');
   if ('serviceWorker' in navigator && location.protocol !== 'file:' && !dev) navigator.serviceWorker.register('sw.js').catch(() => {});
+  // When a new version takes over, reload once so you see it right away.
+  if ('serviceWorker' in navigator && navigator.serviceWorker.controller) { let r = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (!r) { r = true; location.reload(); } }); }
 }
 function welcomeMoments() {
   const g = G.game(), s = G.streakInfo(), y = addD(today(), -1);
