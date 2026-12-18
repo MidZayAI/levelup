@@ -63,6 +63,11 @@ async function fresh() {
   catch (e) { save(null); setStatus('signed-out', 'Please sign in again.'); return false; }
 }
 
+// Signed-in headers for other features (reminders). Refreshes the session if needed.
+export async function authHeaders() { if (!(await fresh())) throw new Error('Sign in first (top of Settings).'); return hdr(); }
+export const baseUrl = () => URL_;
+export const anonKey = () => KEY;
+
 let busy = false, again = false;
 export async function sync(full = false) {
   if (!configured() || !session) return;

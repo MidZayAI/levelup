@@ -14,6 +14,9 @@ import * as lift_ from './views/lift.js';
 import * as goals_ from './views/goals.js';
 import * as progress_ from './views/progress.js';
 import * as settings_ from './views/settings.js';
+import * as shop_ from './views/shop.js';
+import * as money_ from './views/money.js';
+import * as Review from './views/review.js';
 
 const VIEWS = {
   today: { v: today_, label: 'Today', icon: 'home' },
@@ -23,6 +26,8 @@ const VIEWS = {
   hoops: { v: hoops_, label: 'Hoops', icon: 'ball' },
   lift: { v: lift_, label: 'Lift', icon: 'lift' },
   goals: { v: goals_, label: 'Life goals', icon: 'goal' },
+  shop: { v: shop_, label: 'Treat shop', icon: 'quest' },
+  money: { v: money_, label: 'Money', icon: 'coin' },
   progress: { v: progress_, label: 'Progress', icon: 'chart' },
   settings: { v: settings_, label: 'Settings', icon: 'gear' },
 };
@@ -35,11 +40,16 @@ const ctx = {
   get T() { return today(); },
   go: v => { location.hash = v; },
   act(fn) {
-    const T = today(), before = { L: G.levelInfo().L, pf: G.day(T).perfect > 0, qd: Q.questsFor(T).filter(q => Q.isDone(q, T)).length };
+    const T = today(), before = { s: G.streakInfo().s, L: G.levelInfo().L, pf: G.day(T).perfect > 0, qd: Q.questsFor(T).filter(q => Q.isDone(q, T)).length };
     fn();
     const after = G.levelInfo(), d = G.day(T);
     if (d.perfect > 0 && !before.pf) fx.moment({ kind: 'gold', title: 'Perfect Day!', sub: 'Every daily habit done. Bonus XP earned.', art: `<div class="art">${FLAME('art')}</div>`, stats: [{ label: 'Bonus', value: d.perfect, prefix: '+', suffix: ' XP', color: 'var(--gold-d)' }], sound: fx.sfx.perfect, confetti: true });
     if (after.L > before.L) fx.moment({ title: 'Level ' + after.L + '!', sub: G.isBoss(after.L + 1) ? 'A boss is next on your path. Beat it with a life-goal step.' : 'Keep climbing the path.', art: levelArt(after.L), sound: fx.sfx.level, confetti: true, button: 'Continue' });
+    const st = G.streakInfo().s, sc = G.STREAK_COINS[st], g = G.game(), sk = 'streak' + st + ':' + T;
+    if (st > before.s && sc && !(g.paid || {})[sk]) {
+      g.paid = { ...(g.paid || {}), [sk]: 1 }; G.saveGame(g); G.addCoins(sc, `${st}-day streak`);
+      fx.moment({ kind: 'gold', title: `${st}-day streak!`, sub: 'Consistency pays. Spend these in the Treat shop.', art: `<div class="art">${FLAME('art')}</div>`, stats: [{ label: 'Bonus coins', value: sc, prefix: '+', color: 'var(--gold-d)' }], sound: fx.sfx.perfect, confetti: true });
+    }
     const qd = Q.questsFor(T).filter(q => Q.isDone(q, T)).length;
     if (qd > before.qd) { fx.sfx.chest(); fx.toast('Quest complete! Open your chest on Quests.'); }
   },
@@ -64,6 +74,7 @@ function topbarHTML() {
   return `<span title="Day streak">${FLAME()}${s.s}</span>
     <span title="Streak freezes" style="color:var(--blue)">${ic('snow')}${s.fr}</span>
     <span title="Level" style="color:var(--orange)">${ic('star')}${lv.L}</span>
+    <a href="#shop" title="Coins" class="coins">${shop_.COIN()}${G.coinInfo().bal.toLocaleString()}</a>
     <span title="League" style="color:${L.TIERS[lg.tier].color}">${ic('league')}</span>`;
 }
 function railHTML() {
@@ -78,11 +89,11 @@ function railHTML() {
 function navHTML() {
   $('#nav').innerHTML = Object.entries(VIEWS).map(([k, x]) => `<a href="#${k}" class="${k === view ? 'on' : ''}">${ic(x.icon)}${x.label}</a>`).join('');
   $('#tabbar').innerHTML = TABS.map(k => k === 'more'
-    ? `<a href="#more" aria-label="More" class="${['quests', 'league', 'goals', 'progress', 'settings', 'more'].includes(view) ? 'on' : ''}">${ic('more')}</a>`
+    ? `<a href="#more" aria-label="More" class="${['quests', 'league', 'goals', 'shop', 'money', 'progress', 'settings', 'more'].includes(view) ? 'on' : ''}">${ic('more')}</a>`
     : `<a href="#${k}" aria-label="${VIEWS[k].label}" class="${k === view ? 'on' : ''}">${ic(VIEWS[k].icon)}</a>`).join('');
 }
 function moreHTML() {
-  return `<h1 style="margin-bottom:16px">More</h1>${['quests', 'league', 'goals', 'progress', 'settings'].map(k => `<a href="#${k}" class="habit" style="text-decoration:none"><span class="hi">${ic(VIEWS[k].icon)}</span><span class="nm">${VIEWS[k].label}</span></a>`).join('')}`;
+  return `<h1 style="margin-bottom:16px">More</h1>${['quests', 'league', 'goals', 'shop', 'money', 'progress', 'settings'].map(k => `<a href="#${k}" class="habit" style="text-decoration:none"><span class="hi">${ic(VIEWS[k].icon)}</span><span class="nm">${VIEWS[k].label}</span></a>`).join('')}`;
 }
 
 // ---------- render ----------
@@ -146,6 +157,7 @@ function welcomeMoments() {
   if (s.used.includes(y) && g.seenSaved !== y) {
     fx.moment({ kind: 'blue', title: 'Streak saved!', sub: `A streak freeze covered ${fmtD(y)}. Your ${s.s}-day streak lives on.`, art: `<div class="art" style="color:var(--blue)">${ic('snow', 'art')}</div>`, sound: fx.sfx.perfect, then: () => { const gg = G.game(); gg.seenSaved = y; G.saveGame(gg); } });
   }
+  Review.maybeShow();
   const lg = L.settle();
   if (lg.last && !lg.seen) {
     const up = lg.last.to > lg.last.from, down = lg.last.to < lg.last.from;

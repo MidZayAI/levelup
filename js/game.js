@@ -44,7 +44,17 @@ export const DEF = {
   ex: {},
   sound: true,
   dailyGoal: 100,
-  v: 2,
+  v: 3,
+  wake: { goal: '09:00' },
+  tags: ['Hooped', 'Worked out', 'Went outside', 'Productive', 'Stayed in', 'Gaming', 'Slept badly'],
+  reasons: ['I want my energy and focus back', 'I want to feel proud of how I spend my time', 'Real life over a screen'],
+  treats: [
+    { id: 't1', name: 'Guilt-free gaming night', price: 150 },
+    { id: 't2', name: 'Order takeout', price: 300 },
+    { id: 't3', name: 'New sneakers', price: 2000 },
+  ],
+  money: false,
+  remind: { wake: { on: true, t: '09:00' }, eve: { on: true, t: '20:00' }, risk: { on: true, t: '22:00' } },
 };
 
 // ---------- config ----------
@@ -55,6 +65,7 @@ export function cfg() {
     TRACKERS.forEach(t => { if (!out.habits.some(h => h.id === t.id)) out.habits.push(clone(t)); });
     out.v = 2;
   }
+  if ((c.v || 1) < 3) out.v = 3; // v3 only added new settings, which come from DEF above
   return out;
 }
 export function saveCfg(c) { S.put('config/main', c); }
@@ -188,4 +199,25 @@ export function cleanInfo(upTo = today()) {
   const next = cur < 90 ? MILESTONES.find(m => m > cur) : (Math.floor(cur / 30) + 1) * 30;
   return { cur, best, total, slips, next };
 }
+
+// ---------- coins (spending them never touches XP or level) ----------
+export function coinInfo(g = game()) {
+  const earned = Math.floor(totalXP() / 10) + (g.coinBonus || 0);
+  const spent = sum((g.buys || []).map(b => b.price));
+  return { earned, spent, bal: earned - spent };
+}
+export function addCoins(n, why) { const g = game(); g.coinBonus = (g.coinBonus || 0) + n; (g.coinLog = g.coinLog || []).push({ n, why, at: today() }); g.coinLog = g.coinLog.slice(-30); saveGame(g); }
+export const STREAK_COINS = { 7: 50, 14: 100, 30: 250, 60: 400, 100: 750 };
+
+// ---------- wake goal ----------
+export const toMin = t => { const [h, m] = String(t || '0:0').split(':').map(Number); return h * 60 + (m || 0); };
+export const fromMin = m => `${String(Math.floor(((m % 1440) + 1440) % 1440 / 60)).padStart(2, '0')}:${String(((m % 60) + 60) % 60).padStart(2, '0')}`;
+export const fmtTime = t => { const m = toMin(t), h = Math.floor(m / 60), mm = m % 60; return `${h % 12 || 12}:${String(mm).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+export const wakeOnTime = (t, goal) => toMin(t) <= toMin(goal) + 30;
+export function wakeWeek(T = today(), goal = cfg().wake?.goal) {
+  return [0, 1, 2, 3, 4, 5, 6].map(i => S.get('days/' + addD(T, -i))?.wake).filter(w => w && wakeOnTime(w, goal)).length;
+}
+
+// ---------- weekly focus: one habit gets 1.5x XP for the week ----------
+export function focusMult(id, s = today()) { const f = game().focus; return f && f.week === wkStart(s) && f.id === id ? 1.5 : 1; }
 export { wkStart, uid };

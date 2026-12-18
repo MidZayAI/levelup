@@ -24,3 +24,24 @@ create policy "own rows" on public.docs for all to authenticated
 
 -- Let signed-in users reach the table through the API (the rules above still limit them to their own rows).
 grant select, insert, update, delete on public.docs to authenticated;
+
+-- ---------- Reminders (phone notifications) ----------
+-- One row per device that turned reminders on. Each person only sees their own devices.
+create table if not exists public.push_subs (
+  endpoint text primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  p256dh text not null,
+  auth text not null,
+  tz text not null default 'America/New_York',
+  last jsonb not null default '{}',
+  created_at timestamptz not null default now()
+);
+alter table public.push_subs enable row level security;
+drop policy if exists "own devices" on public.push_subs;
+create policy "own devices" on public.push_subs for all to authenticated
+  using (auth.uid() = user_id) with check (auth.uid() = user_id);
+grant select, insert, update, delete on public.push_subs to authenticated;
+
+-- Notification keys, created by the remind function on first run. No access rules: only the server can read it.
+create table if not exists public.push_keys (id int primary key, public text not null, private text not null);
+alter table public.push_keys enable row level security;

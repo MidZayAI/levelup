@@ -3,6 +3,7 @@ import * as Q from '../quests.js';
 import * as fx from '../fx.js';
 import { esc, ic, CHEST, pd, isWk, wkStart, daysBetween, today as realToday, $ } from '../util.js';
 import { chestMoment } from './path.js';
+import * as Urge from '../urge.js';
 
 export function goalQuest(c, T) {
   const ws = wkStart(T), doneWk = G.allSteps(c).filter(x => x.done && x.done >= ws).length;
@@ -29,7 +30,7 @@ function trackerCard(h, d) {
       <div class="sp"><b>${nm}</b><small>Healthy range ${G.SLEEP_LO}–${G.SLEEP_HI} h${t ? ` · This week's goal: ${t} h or less` : ''}</small></div><b class="slv" id="slv">${v} h</b></div>
       <input type="range" class="slide" id="slIn" min="4" max="14" step="0.5" value="${v}" aria-label="Hours slept">
       <div class="sticks"><span>4</span><span>7</span><span>9</span><span>14</span></div>
-      <div class="row" style="margin-top:8px"><small class="sp ${r && r.xp === 15 ? 'good' : 'mut'}">${r ? `${r.label} · +${d.done.sleep + (d.done.sleepgoal || 0)} XP` : 'Slide to how long you slept, then log it.'}</small>
+      <div class="row" style="margin-top:8px"><small class="sp ${r && r.xp === 15 ? 'good' : 'mut'}">${r ? `${r.label} · +${(d.done.sleep || 0) + (d.done.sleepgoal || 0)} XP` : 'Slide to how long you slept, then log it.'}</small>
       <button class="btn sm ${done ? '' : 'pri'}" data-a="sleep">${done ? 'Update' : 'Log'}</button></div></div>`;
   }
   if (h.kind === 'rating') {
@@ -41,7 +42,8 @@ function trackerCard(h, d) {
   if (h.kind === 'mood') {
     return `<div class="trk${done ? ' done' : ''}"><div class="row"><span class="hi">${ic(done ? 'check' : 'smile')}</span>
       <div class="sp"><b>${nm}</b><small>${d.mood ? `Feeling ${G.MOODS[d.mood - 1].toLowerCase()} today. Thanks for checking in.` : 'How did today feel overall?'}</small></div></div>
-      <div class="faces">${G.MOODS.map((m, i) => `<button class="face m${i + 1}${d.mood === i + 1 ? ' on' : ''}" data-a="mood" data-v="${i + 1}" aria-label="${m}" title="${m}">${FACE(i)}<span>${m}</span></button>`).join('')}</div></div>`;
+      <div class="faces">${G.MOODS.map((m, i) => `<button class="face m${i + 1}${d.mood === i + 1 ? ' on' : ''}" data-a="mood" data-v="${i + 1}" aria-label="${m}" title="${m}">${FACE(i)}<span>${m}</span></button>`).join('')}</div>
+      ${d.mood ? `<p class="small mut" style="margin:12px 0 6px;font-weight:800">What was today like? (optional)</p><div class="tags">${(G.cfg().tags || []).map(t => `<button class="chip tag${(d.tags || []).includes(t) ? ' on' : ''}" data-a="tag" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}</div>`;
   }
   if (h.kind === 'clean') {
     const ci = G.cleanInfo(d._T), urges = (d.cnt || {}).urge || 0;
@@ -55,9 +57,21 @@ function trackerCard(h, d) {
       <div class="sp"><b>${nm}</b><small>Best ${ci.best} · ${ci.total} total${ci.cur ? ` · next milestone: day ${ci.next}` : ''}</small></div>
       <div class="cday"><b>${ci.cur}</b><small>day${ci.cur === 1 ? '' : 's'}</small></div></div>
       ${body}
-      <div class="row" style="margin-top:12px"><small class="mut sp">Beat an urge? That's the hardest part. ${urges ? `<b class="good">${urges} today</b>` : ''}</small><button class="btn sm blue" data-a="urge">I beat an urge · +10</button></div></div>`;
+      <div class="row" style="margin-top:12px"><small class="mut sp">Riding out an urge is the hardest part, and it earns XP. ${urges ? `<b class="good">${urges} today</b>` : ''}</small><button class="btn sm blue" data-a="urgeOpen">Having an urge?</button></div></div>`;
   }
   return '';
+}
+
+function wakeCard(c, d, T) {
+  const goal = c.wake?.goal || '09:00', g = G.game();
+  const ask = G.wakeWeek(T, goal) >= 5 && g.wakeAsk !== wkStart(T) && G.toMin(goal) > 360;
+  const next = G.fromMin(G.toMin(goal) - 15);
+  const body = d.wake
+    ? `<small class="${G.wakeOnTime(d.wake, goal) ? 'good' : 'mut'}">Up at ${G.fmtTime(d.wake)}. ${G.wakeOnTime(d.wake, goal) ? 'On time!' : `Logged. Tomorrow, aim for ${G.fmtTime(goal)}.`} +${d.done.wake} XP <button class="lnk" data-a="wakeUndo">Change</button></small>`
+    : `<small>Goal: up by ${G.fmtTime(goal)} · +15 XP on time</small>`;
+  return `<div class="trk${d.wake ? ' done' : ''}"><div class="row"><span class="hi">${ic(d.wake ? 'check' : 'sun')}</span><div class="sp"><b>Wake up</b>${body}</div>
+    ${d.wake ? '' : `<button class="btn pri" data-a="wake">I'm up</button>`}</div>
+    ${ask ? `<div class="row offer"><small class="sp"><b>5 on-time mornings this week!</b> Move your goal to ${G.fmtTime(next)}?</small><button class="btn sm blue" data-a="wakeStep">Move it</button><button class="btn sm" data-a="wakeKeep">Keep</button></div>` : ''}</div>`;
 }
 
 function habitRow(h, d, r) {
@@ -75,7 +89,7 @@ function habitRow(h, d, r) {
   const extra = h.sched === 'weekly' ? ` · ${G.weekCount(h.id, wkStart(d._T))}/${h.per || 2} this week` : '';
   const xp = done ? d.done[h.id] : h.xp;
   return `<div class="habit${done ? ' done' : ''}" data-a="tog" data-id="${esc(h.id)}" role="button" tabindex="0" aria-pressed="${done}">
-    <span class="hi">${icon}</span><span class="nm">${esc(h.name)}<small>${done && xp > h.xp * G.mult() ? 'Critical! ' : ''}${done ? 'Done' : 'Tap to complete'}${extra}</small></span>
+    <span class="hi">${icon}</span><span class="nm">${esc(h.name)}${G.focusMult(h.id, d._T) > 1 ? ` <span class="focus" title="This week's focus: 1.5x XP">${ic('star')} Focus</span>` : ''}<small>${done && xp > h.xp * G.mult() ? 'Critical! ' : ''}${done ? 'Done' : 'Tap to complete'}${extra}</small></span>
     <span class="xp">${done ? '+' : ''}${xp} XP</span></div>`;
 }
 
@@ -87,7 +101,7 @@ export function render(el, ctx) {
   const evening = new Date().getHours() >= 18 || T < realToday();
   const tr = k => h => G.isTracker(h) && k.includes(h.kind);
   const eve = ['Evening check-in', tr(['rating', 'mood', 'clean'])];
-  const groups = [...(evening ? [eve] : []), ['Morning', tr(['sleep'])], ['Every day', h => h.sched === 'daily' && !G.isTracker(h)], [isWk(T) ? 'Weekdays' : 'Weekdays (optional today)', h => h.sched === 'weekdays'], ['This week', h => h.sched === 'weekly'], ['Count them', h => h.sched === 'counter'], ...(evening ? [] : [eve])];
+  const groups = [...(evening ? [eve] : []), ['Morning', tr(['sleep']), 'wake'], ['Every day', h => h.sched === 'daily' && !G.isTracker(h)], [isWk(T) ? 'Weekdays' : 'Weekdays (optional today)', h => h.sched === 'weekdays'], ['This week', h => h.sched === 'weekly'], ['Count them', h => h.sched === 'counter'], ['Bonus (optional)', h => h.sched === 'bonus'], ...(evening ? [] : [eve])];
   const n = r.filter(h => d.done[h.id]).length;
   const qs = Q.questsFor(T);
   el.innerHTML = `
@@ -102,7 +116,7 @@ export function render(el, ctx) {
     </div>
   </section>
   ${goalQuest(c, T)}
-  ${groups.map(([t, f]) => { const hs = c.habits.filter(f); return hs.length ? `<div class="lbl">${t}</div>${hs.map(h => habitRow(h, d, r)).join('')}` : ''; }).join('')}
+  ${groups.map(([t, f, w]) => { const hs = c.habits.filter(f); return hs.length || w ? `<div class="lbl">${t}</div>${w ? wakeCard(c, d, T) : ''}${hs.map(h => habitRow(h, d, r)).join('')}` : ''; }).join('')}
   <div class="card perfect" style="margin-top:22px"><div class="row"><h3 class="sp" style="margin:0">${d.perfect ? `Perfect Day! +${d.perfect} XP` : `Perfect Day · ${n} of ${r.length}`}</h3>${ic('star')}</div>
     <p class="mut small" style="margin-top:4px">${d.perfect ? 'Every daily habit done. Bonus earned.' : 'Finish every daily habit for a +50% XP bonus.'}</p>
     <div class="pips">${r.map(h => `<i class="${d.done[h.id] ? 'on' : ''}" title="${esc(h.name)}"></i>`).join('')}</div></div>
@@ -116,7 +130,7 @@ export const actions = {
     const T = ctx.T, id = b.dataset.id, h = G.hab(ctx.c, id); if (!h) return;
     const d = G.day(T);
     if (d.done[id]) { delete d.done[id]; G.saveDay(T, d); fx.sfx.undo(); return; }
-    const crit = Math.random() < 0.1, x = Math.round(h.xp * (crit ? 2 : 1) * G.mult());
+    const crit = Math.random() < 0.1, x = Math.round(h.xp * (crit ? 2 : 1) * G.mult() * G.focusMult(id, T));
     fx.floatXP(b, (crit ? 'CRIT +' : '+') + x + ' XP', crit);
     crit ? fx.sfx.crit() : fx.sfx.check();
     ctx.act(() => { d.done[id] = x; G.saveDay(T, d); });
@@ -169,7 +183,8 @@ export const actions = {
     ctx.act(() => G.saveDay(T, d));
     const ci = G.cleanInfo(T), g = G.game(), key = 'clean:' + T;
     if (G.isMilestone(ci.cur) && !g.chests[key]) {
-      const rw = Q.openChest('path', key);
+      const rw = Q.openChest('path', key), coins = Math.min(200, ci.cur * 5 + 5);
+      G.addCoins(coins, `${ci.cur}-day milestone`); fx.toast(`+${coins} coins for your milestone`);
       chestMoment(rw, ci.cur === 1 ? 'Day 1. The start of something.' : `${ci.cur} days strong!`);
     }
   },
@@ -185,6 +200,43 @@ export const actions = {
   cleanUndo(b, ctx) {
     const T = ctx.T, d = G.day(T); delete d.clean; delete d.done.clean; delete d.note;
     fx.sfx.undo(); ctx.act(() => G.saveDay(T, d));
+  },
+  wake(b, ctx) {
+    const T = ctx.T, d = G.day(T), now = new Date(), t = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const goal = ctx.c.wake?.goal || '09:00', ok = G.wakeOnTime(t, goal);
+    d.wake = t; d.done.wake = Math.round((ok ? 15 : 5) * G.mult());
+    fx.sfx.check(); fx.floatXP(b, '+' + d.done.wake + ' XP');
+    ctx.act(() => G.saveDay(T, d));
+    fx.toast(ok ? 'Up on time. Great start.' : 'Logged. Getting up at all is a win.');
+  },
+  wakeUndo(b, ctx) { const T = ctx.T, d = G.day(T); delete d.wake; delete d.done.wake; fx.sfx.undo(); ctx.act(() => G.saveDay(T, d)); },
+  wakeStep(b, ctx) {
+    const c = G.cfg(), nx = G.fromMin(G.toMin(c.wake?.goal || '09:00') - 15); c.wake = { ...(c.wake || {}), goal: nx };
+    if (c.remind?.wake) c.remind.wake.t = nx;
+    G.saveCfg(c); const g = G.game(); g.wakeAsk = wkStart(ctx.T); G.saveGame(g);
+    fx.sfx.level(); fx.toast(`New wake goal: ${G.fmtTime(nx)}`);
+  },
+  wakeKeep(b, ctx) { const g = G.game(); g.wakeAsk = wkStart(ctx.T); G.saveGame(g); fx.toast('Goal kept. Consistency is the win.'); },
+  tag(b, ctx) {
+    const T = ctx.T, d = G.day(T), t = b.dataset.t; d.tags = d.tags || [];
+    d.tags = d.tags.includes(t) ? d.tags.filter(x => x !== t) : [...d.tags, t];
+    fx.sfx.tap(); G.saveDay(T, d);
+  },
+  urgeOpen(b, ctx) { Urge.open(G.cfg().reasons || []); },
+  urgeWin(b, ctx) {
+    const T = ctx.T, d = G.day(T); d.cnt = d.cnt || {};
+    d.cnt.urge = (d.cnt.urge || 0) + 1; d.done.urge = (d.done.urge || 0) + Math.round(10 * G.mult());
+    d.urgeH = [...(d.urgeH || []), new Date().getHours()];
+    Urge.close(); fx.sfx.crit();
+    ctx.act(() => G.saveDay(T, d));
+    fx.moment({ kind: 'blue', title: 'Urge beaten', sub: 'That is the real win. Every one you ride out makes the next one weaker.', art: `<div class="art" style="color:var(--teal)">${ic('shield', 'art')}</div>`,
+      stats: [{ label: 'Today', value: d.cnt.urge }, { label: 'XP', value: Math.round(10 * G.mult()), prefix: '+' }], confetti: true, sound: fx.sfx.perfect });
+  },
+  urgeClose() { Urge.close(); },
+  focus(b, ctx) {
+    const g = G.game(); g.focus = { week: b.dataset.w || wkStart(ctx.T), id: b.dataset.id }; G.saveGame(g); fx.toast('Focus set: 1.5x XP on it all week.');
+    document.querySelectorAll('[data-a=focus]').forEach(x => x.classList.toggle('pri', x === b));
+    fx.sfx.tap();
   },
   urge(b, ctx) {
     const T = ctx.T, d = G.day(T); d.cnt = d.cnt || {};

@@ -2,6 +2,7 @@ import * as G from '../game.js';
 import * as Sync from '../sync.js';
 import * as I from '../import.js';
 import * as fx from '../fx.js';
+import * as Push from '../push.js';
 import { esc, ic, uid, $ } from '../util.js';
 
 const ICONS = ['star', 'bolt', 'ball', 'lift', 'scale', 'goal', 'timer', 'crown'];
@@ -23,12 +24,34 @@ export function render(el, ctx) {
   const c = ctx.c;
   el.innerHTML = `<h1 style="margin-bottom:16px">Settings</h1>
   ${account()}
+  <div class="lbl">Reminders</div>
+  <div class="card stack" id="remCard">
+    <p class="mut small">Nudges on this device, only when you actually need one. Needs sign-in.</p>
+    <div id="pushState" class="row" style="gap:10px;flex-wrap:wrap"><span class="mut small">Checking…</span></div>
+    ${[['wake', 'Wake up', 'At your wake goal, if you haven\'t tapped "I\'m up"'], ['eve', 'Evening check-in', 'If eating, mood or your streak tracker aren\'t logged'], ['risk', 'Streak at risk', 'If today doesn\'t count toward your streak yet']].map(([k, t, d]) => {
+      const r = (c.remind || {})[k] || {};
+      return `<div class="row rem"><div class="sp"><b style="color:var(--head)">${t}</b><small class="mut" style="display:block">${d}</small></div>
+        ${k === 'wake' ? `<span class="small mut" style="font-weight:800">${G.fmtTime(c.wake?.goal || '09:00')}</span>` : `<input type="time" id="rt_${k}" value="${esc(r.t || '20:00')}" aria-label="${t} time" style="width:150px;padding:0 8px">`}
+        <button class="btn sm ${r.on ? 'pri' : ''}" data-a="remTog" data-k="${k}">${r.on ? 'On' : 'Off'}</button></div>`; }).join('')}
+  </div>
+  <div class="lbl">Wake-up goal</div>
+  <div class="card"><label class="row" style="font-weight:800">Be up by<span class="sp"></span><input type="time" id="wakeGoal" value="${esc(c.wake?.goal || '09:00')}" style="width:140px"></label>
+    <p class="mut small" style="margin-top:8px">Start near when you wake now. After 5 on-time mornings in a week, the app offers moving it 15 minutes earlier.</p></div>
+  <div class="lbl">Your reasons</div>
+  <div class="card"><p class="mut small" style="margin-bottom:8px">Shown first when you tap "Having an urge?". One per line. Only you see these.</p>
+    <textarea id="reasons" rows="4" class="ta">${esc((c.reasons || []).join('\n'))}</textarea></div>
+  <div class="lbl">Mood tags</div>
+  <div class="card"><p class="mut small" style="margin-bottom:8px">Tap these after your mood check-in. Progress shows which ones go with your best days. Comma-separated.</p>
+    <textarea id="tagsIn" rows="2" class="ta">${esc((c.tags || []).join(', '))}</textarea></div>
+  <div class="lbl">Money</div>
+  <div class="card"><label class="row" style="font-weight:800">Money section<span class="sp"></span><button class="btn sm ${c.money ? 'pri' : ''}" data-a="moneyTog">${c.money ? 'On' : 'Off'}</button></label>
+    <p class="mut small" style="margin-top:8px">Paychecks, savings goals and a weekly money check-in. Turn on when you start a job.</p></div>
   <div class="lbl">Habits</div>
   <div class="card"><p class="mut small" style="margin-bottom:12px">Size sets the XP. Small habits stay small, but every daily one counts toward your Perfect Day.</p>
     <div id="ed">${c.habits.map((h, i) => `<div class="ed${G.isTracker(h) ? ' tk' : ''}" data-i="${i}">
       <input data-f="name" value="${esc(h.name)}" aria-label="Habit name" id="hn${i}">
       ${G.isTracker(h) ? `<span class="small mut" style="grid-row:2;grid-column:1/-1;font-weight:800;margin:-2px 0 4px 6px">${{ sleep: 'Sleep slider', rating: 'End-of-day rating', mood: 'Mood check-in', clean: 'Private streak · rename it anything' }[h.kind]}</span>` : `      <select data-f="xp" aria-label="XP" id="hx${i}">${[5, 10, 15, 25, 40, 50].map(x => `<option value="${x}"${x === h.xp ? ' selected' : ''}>${x} XP</option>`).join('')}</select>
-      <select data-f="sched" aria-label="When" id="hs${i}">${[['daily', 'Every day'], ['weekdays', 'Weekdays'], ['weekly', 'x per week'], ['counter', 'Counter']].map(([v, t]) => `<option value="${v}"${v === h.sched ? ' selected' : ''}>${t}</option>`).join('')}</select>`}
+      <select data-f="sched" aria-label="When" id="hs${i}">${[['daily', 'Every day'], ['weekdays', 'Weekdays'], ['weekly', 'x per week'], ['counter', 'Counter'], ['bonus', 'Bonus (optional)']].map(([v, t]) => `<option value="${v}"${v === h.sched ? ' selected' : ''}>${t}</option>`).join('')}</select>`}
       <button class="btn ghost" data-a="delHab" data-i="${i}" aria-label="Delete ${esc(h.name)}">${ic('x')}</button></div>`).join('')}</div>
     ${G.TRACKERS.filter(t => !c.habits.some(h => h.id === t.id)).map(t => `<button class="btn sm" style="margin:10px 8px 0 0" data-a="addTrk" data-id="${t.id}">${ic('plus')} ${esc(t.name)}</button>`).join('')}
     <div class="addrow" style="margin-top:10px"><input id="newHab" placeholder="New habit, e.g. Drink water" aria-label="New habit"><button class="btn pri" data-a="addHab">Add</button></div></div>
@@ -55,6 +78,12 @@ export function render(el, ctx) {
     }, 350);
   };
   $('#ed', el).onchange = e => e.target.blur();
+  const saveText = (id, f) => { const t = $(id, el); if (t) t.onchange = () => { const cc = G.cfg(); f(cc, t.value); G.saveCfg(cc); fx.toast('Saved.'); }; };
+  saveText('#reasons', (cc, v) => { cc.reasons = v.split('\n').map(x => x.trim()).filter(Boolean); });
+  saveText('#tagsIn', (cc, v) => { cc.tags = v.split(',').map(x => x.trim()).filter(Boolean); });
+  saveText('#wakeGoal', (cc, v) => { if (!v) return; cc.wake = { ...(cc.wake || {}), goal: v }; cc.remind = cc.remind || {}; cc.remind.wake = { ...(cc.remind.wake || { on: true }), t: v }; });
+  ['eve', 'risk'].forEach(k => saveText('#rt_' + k, (cc, v) => { if (!v) return; cc.remind = cc.remind || {}; cc.remind[k] = { ...(cc.remind[k] || { on: true }), t: v }; }));
+  pushState(el);
   $('#dGoal', el).onchange = e => { const cc = G.cfg(); cc.dailyGoal = +e.target.value; G.saveCfg(cc); e.target.blur(); };
   const auth = $('#authF', el);
   if (auth) auth.onsubmit = async e => {
@@ -78,7 +107,27 @@ export function render(el, ctx) {
     fx.toast(t); const m = $('#keepMsg'); if (m) m.textContent = t;
   };
 }
+async function pushState(el) {
+  const box = $('#pushState', el); if (!box) return;
+  if (!Push.supported()) { box.innerHTML = '<span class="mut small">This browser can\'t show reminders. On Android, open the app in Chrome.</span>'; return; }
+  if (!Sync.user()) { box.innerHTML = '<span class="mut small">Sign in above first, then turn reminders on.</span>'; return; }
+  const sub = await Push.current().catch(() => null), on = sub && Notification.permission === 'granted';
+  box.innerHTML = on
+    ? `<span class="good small" style="font-weight:800">${ic('bell')} On for this device</span><span class="sp"></span><button class="btn sm blue" data-a="pushTest">Send a test</button><button class="btn sm" data-a="pushOff">Turn off</button>`
+    : `<button class="btn pri" data-a="pushOn">${ic('bell')} Turn on reminders</button>`;
+}
+
 export const actions = {
+  async pushOn(b, ctx) {
+    b.disabled = true; b.textContent = 'Turning on…';
+    try { await Push.enable(); fx.sfx.level(); fx.toast('Reminders are on for this device.'); try { await Push.test(); } catch (e) {} }
+    catch (e) { fx.toast(e.message); }
+    ctx.rerender();
+  },
+  async pushOff(b, ctx) { await Push.disable(); fx.toast('Reminders off for this device.'); ctx.rerender(); },
+  async pushTest(b) { b.disabled = true; try { const n = await Push.test(); fx.toast(n ? 'Test sent. It should pop up in a few seconds.' : 'No devices found. Turn reminders on again.'); } catch (e) { fx.toast(e.message); } b.disabled = false; },
+  remTog(b) { const c = G.cfg(), k = b.dataset.k; c.remind = c.remind || {}; c.remind[k] = { ...(c.remind[k] || {}), on: !(c.remind[k] || {}).on }; G.saveCfg(c); fx.sfx.tap(); },
+  moneyTog() { const c = G.cfg(); c.money = !c.money; G.saveCfg(c); fx.sfx.tap(); },
   addHab() { const i = $('#newHab'), v = i.value.trim(); if (!v) return; const c = G.cfg(); c.habits.push({ id: uid(), name: v, xp: 10, sched: 'daily', icon: ICONS[c.habits.length % ICONS.length] }); i.value = ''; i.blur(); G.saveCfg(c); fx.sfx.tap(); },
   addTrk(b) { const t = G.TRACKERS.find(x => x.id === b.dataset.id), c = G.cfg(); if (!t || c.habits.some(h => h.id === t.id)) return; c.habits.push({ ...t }); G.saveCfg(c); fx.sfx.tap(); },
   delHab(b) { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '?'; return; } const c = G.cfg(); c.habits.splice(+b.dataset.i, 1); G.saveCfg(c); },
