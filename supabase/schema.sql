@@ -45,3 +45,6 @@ grant select, insert, update, delete on public.push_subs to authenticated;
 -- Notification keys, created by the remind function on first run. No access rules: only the server can read it.
 create table if not exists public.push_keys (id int primary key, public text not null, private text not null);
 alter table public.push_keys enable row level security;
+-- The reminder function runs as service_role; it needs these.
+grant select, insert, update, delete on public.push_keys, public.push_subs to service_role;
+grant select on public.docs to service_role;
