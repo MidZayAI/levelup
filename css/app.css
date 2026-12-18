@@ -1,5 +1,5 @@
 :root{
-  color-scheme:light dark;
+  color-scheme:dark;
   --bg:light-dark(#ffffff,#121519);
   --ink:light-dark(#3a3d42,#eef0f3);
   --head:light-dark(#22252a,#ffffff);
