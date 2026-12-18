@@ -1,7 +1,8 @@
 import * as G from '../game.js';
 import * as Q from '../quests.js';
 import * as fx from '../fx.js';
-import { esc, ic, CHEST, pd, isWk, wkStart, daysBetween, $ } from '../util.js';
+import { esc, ic, CHEST, pd, isWk, wkStart, daysBetween, today as realToday, $ } from '../util.js';
+import { chestMoment } from './path.js';
 
 export function goalQuest(c, T) {
   const ws = wkStart(T), doneWk = G.allSteps(c).filter(x => x.done && x.done >= ws).length;
@@ -17,7 +18,50 @@ export function goalQuest(c, T) {
     <button class="btn" data-a="step" data-g="${esc(o.g.id)}" data-s="${esc(o.s.id)}">Done · +75 XP</button></div>`;
 }
 
+const FACE = i => { const m = ['M8 16.5q4-3.5 8 0', 'M8.5 16q3.5-1.5 7 0', 'M8.5 15.5h7', 'M8.5 14.5q3.5 2 7 0', 'M8 14q4 4 8 0'][i];
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9 9.5h.01M15 9.5h.01" stroke-width="2.6"/><path d="${m}"/></svg>`; };
+
+function trackerCard(h, d) {
+  const done = !!d.done[h.id], nm = esc(h.name);
+  if (h.kind === 'sleep') {
+    const v = d.sleep ?? 8, t = G.sleepTarget(d._T), r = d.sleep ? G.sleepXP(d.sleep) : null;
+    return `<div class="trk${done ? ' done' : ''}"><div class="row"><span class="hi">${ic(done ? 'check' : 'moon')}</span>
+      <div class="sp"><b>${nm}</b><small>Healthy range ${G.SLEEP_LO}–${G.SLEEP_HI} h${t ? ` · This week's goal: ${t} h or less` : ''}</small></div><b class="slv" id="slv">${v} h</b></div>
+      <input type="range" class="slide" id="slIn" min="4" max="14" step="0.5" value="${v}" aria-label="Hours slept">
+      <div class="sticks"><span>4</span><span>7</span><span>9</span><span>14</span></div>
+      <div class="row" style="margin-top:8px"><small class="sp ${r && r.xp === 15 ? 'good' : 'mut'}">${r ? `${r.label} · +${d.done.sleep + (d.done.sleepgoal || 0)} XP` : 'Slide to how long you slept, then log it.'}</small>
+      <button class="btn sm ${done ? '' : 'pri'}" data-a="sleep">${done ? 'Update' : 'Log'}</button></div></div>`;
+  }
+  if (h.kind === 'rating') {
+    const pick = G.EAT.find(e => e.v === d.eat);
+    return `<div class="trk${done ? ' done' : ''}"><div class="row"><span class="hi">${ic(done ? 'check' : 'leaf')}</span>
+      <div class="sp"><b>${nm}</b><small>${pick ? (pick.msg || `Nice. +${d.done[h.id]} XP`) : 'How did eating go today? Every answer earns XP.'}</small></div></div>
+      <div class="rate">${G.EAT.map(e => `<button class="btn sm${d.eat === e.v ? (e.v >= 3 ? ' pri' : ' blue') : ''}" data-a="eat" data-v="${e.v}">${e.label}</button>`).join('')}</div></div>`;
+  }
+  if (h.kind === 'mood') {
+    return `<div class="trk${done ? ' done' : ''}"><div class="row"><span class="hi">${ic(done ? 'check' : 'smile')}</span>
+      <div class="sp"><b>${nm}</b><small>${d.mood ? `Feeling ${G.MOODS[d.mood - 1].toLowerCase()} today. Thanks for checking in.` : 'How did today feel overall?'}</small></div></div>
+      <div class="faces">${G.MOODS.map((m, i) => `<button class="face m${i + 1}${d.mood === i + 1 ? ' on' : ''}" data-a="mood" data-v="${i + 1}" aria-label="${m}" title="${m}">${FACE(i)}<span>${m}</span></button>`).join('')}</div></div>`;
+  }
+  if (h.kind === 'clean') {
+    const ci = G.cleanInfo(d._T), urges = (d.cnt || {}).urge || 0;
+    const body = d.clean === 'y'
+      ? `<p class="good small" style="margin:10px 0 0">Logged clean today. +${d.done[h.id]} XP <button class="lnk" data-a="cleanUndo">Change</button></p>`
+      : d.clean === 'slip'
+        ? `<p class="small" style="margin:10px 0 6px">Thanks for being honest. ${ci.total ? `Your ${ci.total} clean day${ci.total > 1 ? 's' : ''} still count` : 'Tomorrow is day one'}. <button class="lnk" data-a="cleanUndo">Change</button></p>
+           <textarea id="cleanNote" rows="2" placeholder="Optional, private: what led up to it? (helps spot patterns)">${esc(d.note || '')}</textarea>`
+        : `<div class="row" style="gap:10px;margin-top:12px;flex-wrap:wrap"><button class="btn pri sp" data-a="clean">Stayed clean today · +${h.xp} XP</button><button class="btn" data-a="slip">I slipped</button></div>`;
+    return `<div class="trk clean${done ? ' done' : ''}"><div class="row"><span class="hi">${ic('shield')}</span>
+      <div class="sp"><b>${nm}</b><small>Best ${ci.best} · ${ci.total} total${ci.cur ? ` · next milestone: day ${ci.next}` : ''}</small></div>
+      <div class="cday"><b>${ci.cur}</b><small>day${ci.cur === 1 ? '' : 's'}</small></div></div>
+      ${body}
+      <div class="row" style="margin-top:12px"><small class="mut sp">Beat an urge? That's the hardest part. ${urges ? `<b class="good">${urges} today</b>` : ''}</small><button class="btn sm blue" data-a="urge">I beat an urge · +10</button></div></div>`;
+  }
+  return '';
+}
+
 function habitRow(h, d, r) {
+  if (G.isTracker(h)) return trackerCard(h, d);
   const done = !!d.done[h.id], isReq = r.includes(h), icon = ic(done ? 'check' : (h.icon || 'star'));
   if (h.sched === 'counter') {
     const n = (d.cnt || {})[h.id] || 0;
@@ -40,7 +84,10 @@ export function render(el, ctx) {
   const r = G.req(c, T), lv = G.levelInfo(c), todayXP = G.dayXP(G.day(T)), goal = c.dailyGoal || 100;
   const frac = Math.min(1, todayXP / goal), C = 2 * Math.PI * 40;
   const g = G.game(), boostLeft = Math.max(0, (g.boostUntil || 0) - Date.now());
-  const groups = [['Every day', h => h.sched === 'daily'], [isWk(T) ? 'Weekdays' : 'Weekdays (optional today)', h => h.sched === 'weekdays'], ['This week', h => h.sched === 'weekly'], ['Count them', h => h.sched === 'counter']];
+  const evening = new Date().getHours() >= 18 || T < realToday();
+  const tr = k => h => G.isTracker(h) && k.includes(h.kind);
+  const eve = ['Evening check-in', tr(['rating', 'mood', 'clean'])];
+  const groups = [...(evening ? [eve] : []), ['Morning', tr(['sleep'])], ['Every day', h => h.sched === 'daily' && !G.isTracker(h)], [isWk(T) ? 'Weekdays' : 'Weekdays (optional today)', h => h.sched === 'weekdays'], ['This week', h => h.sched === 'weekly'], ['Count them', h => h.sched === 'counter'], ...(evening ? [] : [eve])];
   const n = r.filter(h => d.done[h.id]).length;
   const qs = Q.questsFor(T);
   el.innerHTML = `
@@ -93,7 +140,65 @@ export const actions = {
     if (!first) fx.toast('Weight updated.');
   },
   step(b, ctx) { ctx.stepDone(b.dataset.g, b.dataset.s, true); },
+  sleep(b, ctx) {
+    const T = ctx.T, d = G.day(T), v = parseFloat($('#slIn')?.value), first = !d.done.sleep;
+    if (!(v >= 4 && v <= 14)) return;
+    const tgt = G.sleepTarget(T), r = G.sleepXP(v), m = G.mult();
+    d.sleep = v; d.done.sleep = Math.round(r.xp * m);
+    if (tgt && v <= tgt) d.done.sleepgoal = Math.round(10 * m); else delete d.done.sleepgoal;
+    fx.sfx.check(); fx.floatXP(b, `+${d.done.sleep + (d.done.sleepgoal || 0)} XP`);
+    ctx.act(() => G.saveDay(T, d));
+    fx.toast(tgt && v <= tgt ? `Closer than last week! Hit your ${tgt} h goal. +10 bonus` : first ? r.label : 'Sleep updated.');
+  },
+  eat(b, ctx) {
+    const T = ctx.T, d = G.day(T), e = G.EAT.find(x => x.v === +b.dataset.v); if (!e) return;
+    const first = !d.done.eat; d.eat = e.v; d.done.eat = Math.round(e.xp * G.mult());
+    fx.sfx.check(); if (first) fx.floatXP(b, '+' + d.done.eat + ' XP');
+    ctx.act(() => G.saveDay(T, d));
+    if (e.msg) fx.toast(e.msg);
+  },
+  mood(b, ctx) {
+    const T = ctx.T, d = G.day(T), first = !d.done.mood; d.mood = +b.dataset.v; d.done.mood = Math.round(5 * G.mult());
+    fx.sfx.check(); if (first) fx.floatXP(b, '+' + d.done.mood + ' XP');
+    ctx.act(() => G.saveDay(T, d));
+  },
+  clean(b, ctx) {
+    const T = ctx.T, d = G.day(T), h = G.hab(ctx.c, 'clean') || { xp: 20, name: 'Clean streak' };
+    d.clean = 'y'; d.done.clean = Math.round(h.xp * G.mult()); delete d.note;
+    fx.sfx.check(); fx.floatXP(b, '+' + d.done.clean + ' XP');
+    ctx.act(() => G.saveDay(T, d));
+    const ci = G.cleanInfo(T), g = G.game(), key = 'clean:' + T;
+    if (G.isMilestone(ci.cur) && !g.chests[key]) {
+      const rw = Q.openChest('path', key);
+      chestMoment(rw, ci.cur === 1 ? 'Day 1. The start of something.' : `${ci.cur} days strong!`);
+    }
+  },
+  slip(b, ctx) {
+    const T = ctx.T, d = G.day(T), before = G.cleanInfo(T);
+    d.clean = 'slip'; d.done.clean = 5;
+    ctx.act(() => G.saveDay(T, d));
+    fx.moment({ kind: 'blue', title: 'Thanks for being honest', sub: before.cur ? `You were on a ${before.cur}-day run. That progress is real, and your total keeps every day.` : 'Logging it is how patterns get beaten. Tomorrow is a fresh start.',
+      art: `<div class="art" style="color:var(--blue)">${ic('shield', 'art')}</div>`,
+      stats: [{ label: 'Total clean days', value: before.total }, { label: 'Best streak', value: before.best }, { label: 'Honesty XP', value: 5, prefix: '+' }],
+      button: 'Start again tomorrow', sound: fx.sfx.tap });
+  },
+  cleanUndo(b, ctx) {
+    const T = ctx.T, d = G.day(T); delete d.clean; delete d.done.clean; delete d.note;
+    fx.sfx.undo(); ctx.act(() => G.saveDay(T, d));
+  },
+  urge(b, ctx) {
+    const T = ctx.T, d = G.day(T); d.cnt = d.cnt || {};
+    d.cnt.urge = (d.cnt.urge || 0) + 1; d.done.urge = (d.done.urge || 0) + Math.round(10 * G.mult());
+    fx.sfx.crit(); fx.floatXP(b, '+' + Math.round(10 * G.mult()) + ' XP', true);
+    ctx.act(() => G.saveDay(T, d));
+    if (d.cnt.urge === 1) fx.toast('Urge beaten. That is the real win.');
+  },
 };
+document.addEventListener('input', e => { if (e.target.id === 'slIn') { const o = document.getElementById('slv'); if (o) o.textContent = e.target.value + ' h'; } });
+document.addEventListener('change', e => {
+  if (e.target.id === 'slIn') e.target.blur();
+  if (e.target.id === 'cleanNote') { const T = realToday(), d = G.day(T); if (d.clean === 'slip') { d.note = e.target.value.trim(); G.saveDay(T, d); fx.toast('Note saved privately.'); } }
+});
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.id === 'wIn') document.querySelector('[data-a=wlog]')?.click();
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.habit[data-a=tog]')) { e.preventDefault(); e.target.click(); }

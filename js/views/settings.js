@@ -25,11 +25,12 @@ export function render(el, ctx) {
   ${account()}
   <div class="lbl">Habits</div>
   <div class="card"><p class="mut small" style="margin-bottom:12px">Size sets the XP. Small habits stay small, but every daily one counts toward your Perfect Day.</p>
-    <div id="ed">${c.habits.map((h, i) => `<div class="ed" data-i="${i}">
+    <div id="ed">${c.habits.map((h, i) => `<div class="ed${G.isTracker(h) ? ' tk' : ''}" data-i="${i}">
       <input data-f="name" value="${esc(h.name)}" aria-label="Habit name" id="hn${i}">
-      <select data-f="xp" aria-label="XP" id="hx${i}">${[5, 10, 15, 25, 40, 50].map(x => `<option value="${x}"${x === h.xp ? ' selected' : ''}>${x} XP</option>`).join('')}</select>
-      <select data-f="sched" aria-label="When" id="hs${i}">${[['daily', 'Every day'], ['weekdays', 'Weekdays'], ['weekly', 'x per week'], ['counter', 'Counter']].map(([v, t]) => `<option value="${v}"${v === h.sched ? ' selected' : ''}>${t}</option>`).join('')}</select>
+      ${G.isTracker(h) ? `<span class="small mut" style="grid-row:2;grid-column:1/-1;font-weight:800;margin:-2px 0 4px 6px">${{ sleep: 'Sleep slider', rating: 'End-of-day rating', mood: 'Mood check-in', clean: 'Private streak · rename it anything' }[h.kind]}</span>` : `      <select data-f="xp" aria-label="XP" id="hx${i}">${[5, 10, 15, 25, 40, 50].map(x => `<option value="${x}"${x === h.xp ? ' selected' : ''}>${x} XP</option>`).join('')}</select>
+      <select data-f="sched" aria-label="When" id="hs${i}">${[['daily', 'Every day'], ['weekdays', 'Weekdays'], ['weekly', 'x per week'], ['counter', 'Counter']].map(([v, t]) => `<option value="${v}"${v === h.sched ? ' selected' : ''}>${t}</option>`).join('')}</select>`}
       <button class="btn ghost" data-a="delHab" data-i="${i}" aria-label="Delete ${esc(h.name)}">${ic('x')}</button></div>`).join('')}</div>
+    ${G.TRACKERS.filter(t => !c.habits.some(h => h.id === t.id)).map(t => `<button class="btn sm" style="margin:10px 8px 0 0" data-a="addTrk" data-id="${t.id}">${ic('plus')} ${esc(t.name)}</button>`).join('')}
     <div class="addrow" style="margin-top:10px"><input id="newHab" placeholder="New habit, e.g. Drink water" aria-label="New habit"><button class="btn pri" data-a="addHab">Add</button></div></div>
   <div class="lbl">Game</div>
   <div class="card stack">
@@ -79,6 +80,7 @@ export function render(el, ctx) {
 }
 export const actions = {
   addHab() { const i = $('#newHab'), v = i.value.trim(); if (!v) return; const c = G.cfg(); c.habits.push({ id: uid(), name: v, xp: 10, sched: 'daily', icon: ICONS[c.habits.length % ICONS.length] }); i.value = ''; i.blur(); G.saveCfg(c); fx.sfx.tap(); },
+  addTrk(b) { const t = G.TRACKERS.find(x => x.id === b.dataset.id), c = G.cfg(); if (!t || c.habits.some(h => h.id === t.id)) return; c.habits.push({ ...t }); G.saveCfg(c); fx.sfx.tap(); },
   delHab(b) { if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = '?'; return; } const c = G.cfg(); c.habits.splice(+b.dataset.i, 1); G.saveCfg(c); },
   sound(b) { const c = G.cfg(); c.sound = c.sound === false; G.saveCfg(c); fx.setSound(c.sound); fx.sfx.check(); },
   backup() { I.downloadBackup(); fx.toast('Backup downloaded.'); },

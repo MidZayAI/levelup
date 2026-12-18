@@ -11,6 +11,7 @@
   --gold:#ffc53d;--gold-d:#d99a00;
   --red:#ff4f6d;--red-d:#d42c4b;
   --teal:#19b5c9;
+  --good:#1fa85a;--good-bg:light-dark(#e3f7ea,#12301f);
   --lock:light-dark(#e6e8eb,#2a2f37);--lock-d:light-dark(#c9cdd3,#20242b);
   --r:18px;
 }
@@ -268,3 +269,39 @@ details summary{cursor:pointer;font-weight:800;min-height:44px;display:flex;alig
 }
 @media (max-width:560px){.habit input{width:78px}.habit{gap:10px;padding:10px}.habit .hi{width:42px;height:42px}.keys{grid-template-columns:repeat(4,minmax(0,1fr))}.ed{grid-template-columns:minmax(0,1fr) 96px}.hm .r{grid-template-columns:86px repeat(14,minmax(0,1fr))}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* ---------- trackers: sleep, eating, mood, clean ---------- */
+.trk{padding:14px;border:2px solid var(--line);border-bottom-width:4px;border-radius:18px;margin-bottom:10px;background:var(--bg)}
+.trk.done{border-color:var(--orange);background:var(--orange-s)}
+.trk .hi{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:var(--soft);color:var(--mut);flex:none}
+.trk.done .hi{background:var(--orange);color:#fff}
+.trk .row{gap:12px}
+.trk b{color:var(--head);font-weight:800}
+.trk small{display:block;font-weight:700;font-size:13px;color:var(--mut)}
+.trk .good,.good{color:var(--good)!important;font-weight:800}
+.slv{font-size:26px;font-weight:900;white-space:nowrap}
+.slide{-webkit-appearance:none;appearance:none;width:100%;min-height:0;height:14px;padding:0;margin:16px 0 4px;border:0;border-radius:99px;
+  background:linear-gradient(90deg,var(--line) 0 30%,var(--good) 30% 50%,var(--line) 50% 100%)}
+.slide::-webkit-slider-thumb{-webkit-appearance:none;width:34px;height:34px;border-radius:50%;background:var(--blue);border:4px solid #fff;box-shadow:0 2px 0 var(--blue-d),0 0 0 2px var(--blue-d);cursor:grab}
+.slide::-moz-range-thumb{width:28px;height:28px;border-radius:50%;background:var(--blue);border:4px solid #fff;box-shadow:0 0 0 2px var(--blue-d);cursor:grab}
+.sticks{position:relative;height:16px;font-size:12px;font-weight:800;color:var(--mut)}
+.sticks span{position:absolute;transform:translateX(-50%)}
+.sticks span:nth-child(1){left:2%}.sticks span:nth-child(2){left:30%;color:var(--good)}.sticks span:nth-child(3){left:50%;color:var(--good)}.sticks span:nth-child(4){left:96%}
+.rate{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.rate .btn{padding:0 6px;font-size:14px}
+.faces{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:12px}
+.face{display:grid;justify-items:center;gap:4px;padding:8px 2px;border:2px solid var(--line);border-bottom-width:4px;border-radius:14px;background:var(--soft);cursor:pointer;color:var(--mut);font-size:12px;font-weight:800}
+.face svg{width:30px;height:30px}
+.face:active{transform:translateY(2px)}
+.face.on{color:#fff;border-color:transparent}
+.face.on.m1{background:#8a7bd6}.face.on.m2{background:#5b8def}.face.on.m3{background:var(--teal)}.face.on.m4{background:var(--good)}.face.on.m5{background:var(--orange)}
+.trk.clean{border-color:var(--teal)}
+.trk.clean.done{border-color:var(--teal);background:light-dark(#e2f7fa,#10282c)}
+.trk.clean .hi{background:var(--teal);color:#fff}
+.cday{text-align:center;line-height:1}.cday b{font-size:34px;font-weight:900;color:var(--teal)}.cday small{font-size:12px}
+.lnk{background:none;border:0;padding:0;color:var(--blue);font-weight:800;cursor:pointer;text-decoration:underline}
+#cleanNote{width:100%;border:2px solid var(--line);border-radius:14px;background:var(--soft);padding:10px 12px;font:inherit;font-size:15px;resize:vertical}
+.hm .c.e4{background:var(--good)}.hm .c.e3{background:#7fcf9c}.hm .c.e2{background:var(--gold)}.hm .c.e1{background:#c9b8f0}
+.hm .c.md1{background:#8a7bd6}.hm .c.md2{background:#5b8def}.hm .c.md3{background:var(--teal)}.hm .c.md4{background:var(--good)}.hm .c.md5{background:var(--orange)}
+.ed.tk{grid-template-columns:minmax(0,1fr) 48px!important}
+.hm .r span.mut{font-size:11px;overflow:visible;text-overflow:clip;letter-spacing:-.5px}

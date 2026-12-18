@@ -3,6 +3,14 @@ import * as S from './store.js';
 import { clone, today, addD, isWk, wkStart, daysBetween, sum, uid } from './util.js';
 
 const st = (id, text) => ({ id, text, done: null });
+// Built-in trackers with their own controls. XP comes from what you log, not a fixed size.
+export const TRACKERS = [
+  { id: 'sleep', name: 'Sleep', xp: 15, sched: 'daily', kind: 'sleep', icon: 'moon' },
+  { id: 'eat', name: 'Eating today', xp: 20, sched: 'daily', kind: 'rating', icon: 'leaf' },
+  { id: 'mood', name: 'Mood', xp: 5, sched: 'daily', kind: 'mood', icon: 'smile' },
+  { id: 'clean', name: 'Clean streak', xp: 20, sched: 'daily', kind: 'clean', icon: 'shield' },
+];
+export const isTracker = h => ['sleep', 'rating', 'mood', 'clean'].includes(h.kind);
 export const DEF = {
   habits: [
     { id: 'teeth_am', name: 'Brush teeth (morning)', xp: 5, sched: 'daily', icon: 'star' },
@@ -13,6 +21,7 @@ export const DEF = {
     { id: 'workout', name: 'Workout', xp: 50, sched: 'weekly', per: 2, icon: 'lift' },
     { id: 'apply', name: 'Job application sent', xp: 10, sched: 'counter', icon: 'goal' },
     { id: 'teeth_pm', name: 'Brush teeth (night)', xp: 5, sched: 'daily', icon: 'star' },
+    ...TRACKERS,
   ],
   goals: [
     { id: 'career', name: 'Find a long-term career path', why: 'So the next job is a stepping stone, not autopilot.', steps: [
@@ -35,10 +44,19 @@ export const DEF = {
   ex: {},
   sound: true,
   dailyGoal: 100,
+  v: 2,
 };
 
 // ---------- config ----------
-export function cfg() { const c = S.get('config/main'); return c ? { ...clone(DEF), ...clone(c) } : clone(DEF); }
+export function cfg() {
+  const c = S.get('config/main'); if (!c) return clone(DEF);
+  const out = { ...clone(DEF), ...clone(c) };
+  if ((c.v || 1) < 2) { // add the new trackers once to setups made before them; later deletes stick
+    TRACKERS.forEach(t => { if (!out.habits.some(h => h.id === t.id)) out.habits.push(clone(t)); });
+    out.v = 2;
+  }
+  return out;
+}
 export function saveCfg(c) { S.put('config/main', c); }
 export const hab = (c, id) => c.habits.find(h => h.id === id);
 
@@ -133,4 +151,41 @@ export function lfTarget(n, r, ab) {
 }
 export const weekCount = (id, ws) => { let n = 0; for (let i = 0; i < 7; i++) { const d = S.get('days/' + addD(ws, i)); if (d && d.done[id]) n++; } return n; };
 export const weekXP = ws => { let n = 0; for (let i = 0; i < 7; i++) n += dayXP(S.get('days/' + addD(ws, i))); return n; };
+
+// ---------- sleep ----------
+export const SLEEP_LO = 7, SLEEP_HI = 9;
+export function sleepXP(h) {
+  if (h >= SLEEP_LO && h <= SLEEP_HI) return { xp: 15, label: 'Sweet spot' };
+  if (h >= 6 && h <= 10) return { xp: 10, label: 'Close' };
+  return { xp: 5, label: 'Logged. Honest data is how you improve.' };
+}
+// This week's stepping-stone: last 7 nights' average minus 30 minutes, never asking for less than 9 h.
+export function sleepTarget(T = today()) {
+  const v = [1, 2, 3, 4, 5, 6, 7].map(i => S.get('days/' + addD(T, -i))?.sleep).filter(x => x > 0);
+  if (v.length < 3) return null;
+  const avg = sum(v) / v.length;
+  if (avg <= SLEEP_HI) return null; // already in or under the healthy range
+  return Math.max(SLEEP_HI, Math.round((avg - 0.5) * 2) / 2);
+}
+
+// ---------- eating + mood ----------
+export const EAT = [
+  { v: 4, label: 'Great', xp: 20 }, { v: 3, label: 'Good', xp: 15 }, { v: 2, label: 'Okay', xp: 10 },
+  { v: 1, label: 'Tough day', xp: 10, msg: "Logging a tough day still counts. Tomorrow's a fresh plate." },
+];
+export const MOODS = ['Rough', 'Low', 'Okay', 'Good', 'Great'];
+
+// ---------- clean streak ----------
+// Only a slip resets the streak. A day you forgot to log doesn't break it; total and best never go down.
+export const MILESTONES = [1, 3, 7, 14, 30, 60, 90];
+export const isMilestone = n => MILESTONES.includes(n) || (n > 90 && n % 30 === 0);
+export function cleanInfo(upTo = today()) {
+  const D = days(), ks = Object.keys(D).filter(k => k <= upTo && D[k].clean).sort();
+  let cur = 0, best = 0, total = 0, slips = 0;
+  for (const k of ks) {
+    if (D[k].clean === 'y') { cur++; total++; best = Math.max(best, cur); } else { cur = 0; slips++; }
+  }
+  const next = cur < 90 ? MILESTONES.find(m => m > cur) : (Math.floor(cur / 30) + 1) * 30;
+  return { cur, best, total, slips, next };
+}
 export { wkStart, uid };

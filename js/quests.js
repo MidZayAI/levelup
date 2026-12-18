@@ -19,6 +19,9 @@ function templates(c, T) {
     t.push({ type: 'stretch', target: 2, label: () => 'Do both stretch routines' });
   }
   if (wk < per) t.push({ type: 'workout', target: 1, label: () => 'Finish a workout' });
+  if (G.hab(c, 'sleep')) t.push({ type: 'sleep', target: 1, label: () => `Log ${G.SLEEP_LO}–${G.SLEEP_HI} h of sleep` });
+  const eve = ['eat', 'mood', 'clean'].filter(id => G.hab(c, id));
+  if (eve.length) t.push({ type: 'evening', target: eve.length, label: () => 'Do the evening check-in' });
   if (G.hab(c, 'apply')) t.push({ type: 'apply', target: 2, label: n => `Send ${n} job applications` });
   return t;
 }
@@ -47,6 +50,8 @@ export function progress(q, T = today()) {
     case 'shots': return sum(G.shootList().filter(s => s.date === T).map(s => G.shotsOf(s.rounds)[1]));
     case 'stretch': return ['sciatica', 'groin'].filter(k => d.done[k]).length;
     case 'workout': return d.done.workout ? 1 : 0;
+    case 'sleep': return d.sleep >= G.SLEEP_LO && d.sleep <= G.SLEEP_HI ? 1 : 0;
+    case 'evening': return ['eat', 'mood', 'clean'].filter(id => G.hab(c, id) && d.done[id]).length;
     case 'apply': return (d.cnt || {}).apply || 0;
   }
   return 0;
