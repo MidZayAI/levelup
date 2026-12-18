@@ -55,6 +55,7 @@ export const DEF = {
   ],
   money: false,
   remind: { wake: { on: true, t: '09:00' }, eve: { on: true, t: '20:00' }, risk: { on: true, t: '22:00' } },
+  body: { start: null, goal: null, step: 5 },
 };
 
 // ---------- config ----------
@@ -221,3 +222,43 @@ export function wakeWeek(T = today(), goal = cfg().wake?.goal) {
 // ---------- weekly focus: one habit gets 1.5x XP for the week ----------
 export function focusMult(id, s = today()) { const f = game().focus; return f && f.week === wkStart(s) && f.id === id ? 1.5 : 1; }
 export { wkStart, uid };
+
+
+// ---------- body: weight trend, goal, milestones, photo days ----------
+// 7-day trailing average for every weigh-in day, oldest first: [{k, w, y}]
+export function weightAvg(D = days()) {
+  const ws = Object.keys(D).sort().filter(k => D[k] && D[k].weight > 0);
+  return ws.map(k => { const win = ws.filter(t => t <= k && daysBetween(t, k) < 7); return { k, w: D[k].weight, y: Math.round(sum(win.map(t => D[t].weight)) / win.length * 10) / 10 }; });
+}
+export function bodyInfo(D = days()) {
+  const b = { start: null, goal: null, step: 5, ...(cfg().body || {}) }, a = weightAvg(D);
+  const start = +b.start || (a.length ? a[0].w : null), cur = a.length ? a[a.length - 1].y : null, step = Math.max(1, +b.step || 5);
+  const down = start && cur ? Math.round((start - cur) * 10) / 10 : 0, goal = +b.goal || null;
+  const pct = goal && start && start > goal ? Math.max(0, Math.min(100, (start - cur) / (start - goal) * 100)) : null;
+  return { start, goal, step, cur, down, toGo: goal && cur ? Math.max(0, Math.round((cur - goal) * 10) / 10) : null, pct, n: a.length };
+}
+// Newly reached 5-lb (step) milestones, based on the 7-day average. Each pays once, ever.
+export function weightMilestone() {
+  const b = bodyInfo(); if (!b.start || b.n < 3 || b.down < b.step) return null;
+  const g = game(); g.paid = g.paid || {}; let top = 0;
+  for (let lb = b.step; lb <= b.down; lb += b.step) if (!g.paid['wt' + lb]) { g.paid['wt' + lb] = 1; top = lb; }
+  if (!top) return null;
+  saveGame(g);
+  const p = photos(); p.milestone = top; delete p.snooze; S.put('photos/main', p);
+  return top;
+}
+export const photos = () => ({ sessions: [], ...clone(S.get('photos/main') || {}) });
+export const PHOTO_EVERY = 14;
+// null, or {why:'first'|'2wk'|'5lb', lb}
+export function photoDue(T = today()) {
+  const p = photos();
+  if (p.snooze && T < p.snooze) return null;
+  if (p.milestone) return { why: '5lb', lb: p.milestone };
+  const last = p.sessions.length ? p.sessions.map(x => x.date).sort().pop() : null;
+  if (!last) return { why: 'first' };
+  return daysBetween(last, T) >= PHOTO_EVERY ? { why: '2wk' } : null;
+}
+export function nextPhotoDate(T = today()) {
+  const p = photos(), last = p.sessions.length ? p.sessions.map(x => x.date).sort().pop() : null;
+  if (!last) return T; const n = addD(last, PHOTO_EVERY); return p.snooze && p.snooze > n ? p.snooze : n;
+}

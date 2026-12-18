@@ -1,7 +1,8 @@
 import * as G from '../game.js';
 import * as Q from '../quests.js';
 import * as fx from '../fx.js';
-import { esc, ic, CHEST, pd, isWk, wkStart, daysBetween, today as realToday, $ } from '../util.js';
+import { esc, ic, CHEST, pd, isWk, wkStart, daysBetween, addD, today as realToday, $ } from '../util.js';
+import * as S from '../store.js';
 import { chestMoment } from './path.js';
 import * as Urge from '../urge.js';
 
@@ -83,7 +84,7 @@ function habitRow(h, d, r) {
       <div class="cnt"><button class="btn sm" data-a="cnt" data-id="${esc(h.id)}" data-n="-1" aria-label="Minus one">${ic('minus')}</button><b>${n}</b><button class="btn sm pri" data-a="cnt" data-id="${esc(h.id)}" data-n="1" aria-label="Plus one">${ic('plus')}</button></div></div>`;
   }
   if (h.kind === 'weight') {
-    return `<div class="habit${done ? ' done' : ''}" data-id="${esc(h.id)}"><span class="hi">${icon}</span><span class="nm">${esc(h.name)}${isReq ? '' : ''}<small>${done ? 'Logged ' + d.weight + ' lbs' : h.xp + ' XP'}</small></span>
+    return `<div class="habit${done ? ' done' : ''}" data-id="${esc(h.id)}"><span class="hi">${icon}</span><span class="nm">${esc(h.name)}${isReq ? '' : ''}<small>${done ? 'Logged ' + d.weight + ' lbs' + trend() : h.xp + ' XP'}</small></span>
       <input id="wIn" type="number" step="0.1" inputmode="decimal" placeholder="lbs" aria-label="Weight in pounds" value="${d.weight ?? ''}"><button class="btn sm ${done ? '' : 'pri'}" data-a="wlog">${done ? 'Update' : 'Log'}</button></div>`;
   }
   const extra = h.sched === 'weekly' ? ` · ${G.weekCount(h.id, wkStart(d._T))}/${h.per || 2} this week` : '';
@@ -91,6 +92,15 @@ function habitRow(h, d, r) {
   return `<div class="habit${done ? ' done' : ''}" data-a="tog" data-id="${esc(h.id)}" role="button" tabindex="0" aria-pressed="${done}">
     <span class="hi">${icon}</span><span class="nm">${esc(h.name)}${G.focusMult(h.id, d._T) > 1 ? ` <span class="focus" title="This week's focus: 1.5x XP">${ic('star')} Focus</span>` : ''}<small>${done && xp > h.xp * G.mult() ? 'Critical! ' : ''}${done ? 'Done' : 'Tap to complete'}${extra}</small></span>
     <span class="xp">${done ? '+' : ''}${xp} XP</span></div>`;
+}
+
+function trend() { const b = G.bodyInfo(); return b.n >= 3 && b.start ? (b.down > 0 ? ` · Trend: down ${b.down}` : ' · Trend: holding steady') : ''; }
+function photoCard(T) {
+  const due = G.photoDue(T); if (!due) return '';
+  const t = due.why === '5lb' ? `You're down ${due.lb} lbs!` : due.why === 'first' ? 'Take your Day 1 photos' : 'Progress photo day';
+  const sub = due.why === '5lb' ? 'Milestone photo unlocked. Capture it.' : due.why === 'first' ? 'The most valuable photo of the whole journey. Only you can see it.' : 'Two weeks since your last set. 3 quick photos, +30 XP.';
+  return `<div class="trk photo-due"><div class="row"><span class="hi">${ic('camera')}</span><div class="sp"><b>${t}</b><small>${sub}</small></div></div>
+    <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap"><a class="btn pri sp" href="#body" data-a="photoGo">Take now</a><button class="btn sm" data-a="photoSnooze">Tomorrow</button>${due.why === 'first' ? '' : '<button class="btn sm ghost" data-a="photoSkip">Skip this one</button>'}</div></div>`;
 }
 
 export function render(el, ctx) {
@@ -115,6 +125,7 @@ export function render(el, ctx) {
       <p class="sub">${lv.gated ? `Boss ahead! Finish a life-goal step to reach level ${lv.L + 1}.${lv.banked ? ` ${lv.banked} XP banked.` : ''}` : `${lv.rest} / ${lv.need} XP to level ${lv.L + 1}`}${todayXP >= goal ? ' · Daily goal hit!' : ''}</p>
     </div>
   </section>
+  ${photoCard(T)}
   ${goalQuest(c, T)}
   ${groups.map(([t, f, w]) => { const hs = c.habits.filter(f); return hs.length || w ? `<div class="lbl">${t}</div>${w ? wakeCard(c, d, T) : ''}${hs.map(h => habitRow(h, d, r)).join('')}` : ''; }).join('')}
   <div class="card perfect" style="margin-top:22px"><div class="row"><h3 class="sp" style="margin:0">${d.perfect ? `Perfect Day! +${d.perfect} XP` : `Perfect Day · ${n} of ${r.length}`}</h3>${ic('star')}</div>
@@ -152,7 +163,17 @@ export const actions = {
     if (first) { const x = Math.round((h?.xp || 5) * G.mult()); d.done.weigh = x; fx.sfx.check(); fx.floatXP(b, '+' + x + ' XP'); }
     ctx.act(() => G.saveDay(T, d));
     if (!first) fx.toast('Weight updated.');
+    const lb = G.weightMilestone();
+    if (lb) {
+      G.addCoins(100, `Down ${lb} lbs`); const r = Q.openChest('path', 'wt' + lb);
+      fx.moment({ kind: 'gold', title: `Down ${lb} lbs!`, sub: 'Your 7-day average just crossed a milestone. That is real change.', art: `<div class="art">${ic('scale')}</div>`,
+        stats: [{ label: 'Coins', value: 100, prefix: '+', color: 'var(--gold-d)' }, { label: 'Chest', value: Q.rewardText(r), color: 'var(--orange)' }],
+        extra: '<p class="mut" style="margin:-6px 0 18px">Milestone photo unlocked. Find it on Today.</p>', sound: fx.sfx.perfect, confetti: true, then: () => ctx.rerender() });
+    }
   },
+  photoGo(b, ctx) { ctx.go('body'); },
+  photoSnooze(b, ctx) { const p = G.photos(); p.snooze = addD(ctx.T, 1); S.put('photos/main', p); fx.toast('Tomorrow it is.'); ctx.rerender(); },
+  photoSkip(b, ctx) { const p = G.photos(); p.snooze = addD(ctx.T, G.PHOTO_EVERY); delete p.milestone; S.put('photos/main', p); fx.toast('Skipped. Next one in 2 weeks.'); ctx.rerender(); },
   step(b, ctx) { ctx.stepDone(b.dataset.g, b.dataset.s, true); },
   sleep(b, ctx) {
     const T = ctx.T, d = G.day(T), v = parseFloat($('#slIn')?.value), first = !d.done.sleep;

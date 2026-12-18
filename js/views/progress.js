@@ -5,8 +5,8 @@ import { chart } from './chart.js';
 export function render(el, ctx) {
   const c = ctx.c, T = ctx.T, D = G.days(), s = G.streakInfo(c), lv = G.levelInfo(c);
   const perfects = Object.values(D).filter(d => d.perfect > 0).length;
-  const ws = Object.keys(D).sort().filter(k => D[k].weight > 0).slice(-90);
-  const avg = ws.map(k => { const win = ws.filter(t => t <= k && daysBetween(t, k) < 7); return { x: fmtD(k), y: Math.round(win.reduce((a, t) => a + D[t].weight, 0) / win.length * 10) / 10 }; });
+  const wa = G.weightAvg(D).slice(-90), ws = wa.map(x => x.k), body = G.bodyInfo(D);
+  const avg = wa.map(x => ({ x: fmtD(x.k), y: x.y }));
   const l14 = Array.from({ length: 14 }, (_, i) => addD(T, i - 13)), mx = Math.max(60, ...l14.map(k => G.dayXP(D[k])));
   // month calendar
   const t0 = pd(T), first = new Date(t0.getFullYear(), t0.getMonth(), 1), lead = (first.getDay() + 6) % 7, dim = new Date(t0.getFullYear(), t0.getMonth() + 1, 0).getDate();
@@ -47,14 +47,15 @@ export function render(el, ctx) {
       <p class="small" style="margin-top:8px;font-weight:800;color:var(--head)">Riskiest time: ${hours.label}. Plan something for that window.</p>` : '<p class="mut small" style="margin-top:6px">Use "Having an urge?" and you will see which hours are riskiest.</p>'}</div>` : ''}
   ${wk.length ? `<div class="card" style="margin-top:16px"><div class="row"><h3 class="sp">Wake-up time</h3><span class="small mut">Goal ${G.fmtTime(wakeGoal)}</span></div><svg class="ch" id="wkChart"></svg><p class="mut small">Lower is earlier. A steady wake time is the strongest fix for oversleeping.</p></div>` : ''}
   <div class="card" style="margin-top:16px"><div class="row"><h3 class="sp">Weight</h3><span class="small mut">${ws.length ? `Latest ${D[ws[ws.length - 1]].weight} · 7-day avg ${avg[avg.length - 1].y}` : ''}</span></div>
-    <svg class="ch" id="wtChart"></svg><p class="mut small">Dots are daily weigh-ins; the line is your 7-day average. Watch the line, since daily numbers jump around.</p></div>
+    ${body.start && ws.length ? `<div class="wgoal"><span><b>${body.down > 0 ? body.down : 0} lbs</b> down</span>${body.goal ? `<span><b>${body.toGo}</b> to go</span>` : `<a href="#settings">Set a goal weight</a>`}<span><b>${Math.floor(Math.max(0, body.down) / body.step)}</b> milestones</span></div>${body.pct != null ? `<div class="pbar sm" style="margin:6px 0 4px"><i style="width:${body.pct}%;background:var(--good)"></i></div>` : ''}` : ''}
+    <svg class="ch" id="wtChart"></svg><p class="mut small">Dots are daily weigh-ins; the line is your 7-day average. Watch the line, since daily numbers jump around.${body.goal ? ' Dashed line is your goal.' : ''}</p></div>
   <div class="card" style="margin-top:16px"><h3>Habits, last 14 days</h3><div class="hm">
     <div class="r"><span></span>${l14.map(k => `<span class="mut" style="text-align:center">${pd(k).getDate()}</span>`).join('')}</div>
     ${c.habits.filter(h => h.sched !== 'counter' && h.kind !== 'clean').map(h => `<div class="r"><span title="${esc(h.name)}">${esc(h.name)}</span>${l14.map(k => { const na = h.sched === 'weekdays' && !isWk(k); return `<i class="c${D[k]?.done?.[h.id] ? ' on' : na ? ' na' : ''}"></i>`; }).join('')}</div>`).join('')}
   </div></div>`;
   const sc = $('#slChart', el); if (sc) chart(sc, [{ pts: sl.map(k => ({ x: fmtD(k), y: D[k].sleep })), c: 'var(--blue)' }], { band: [G.SLEEP_LO, G.SLEEP_HI] });
   const wc = $('#wkChart', el); if (wc) chart(wc, [{ pts: wk.map(k => ({ x: fmtD(k), y: G.toMin(D[k].wake) / 60 })), c: 'var(--gold-d)' }], { goal: G.toMin(wakeGoal) / 60, fmt: v => { const m = Math.round(v * 60), h = Math.floor(m / 60) % 24, mm = m % 60; return `${h % 12 || 12}${mm ? ':' + String(mm).padStart(2, '0') : ''}${h < 12 ? 'a' : 'p'}`; } });
-  chart($('#wtChart', el), [{ pts: ws.map(k => ({ x: fmtD(k), y: D[k].weight })), c: 'var(--mut)', dots: 1, noLine: 1 }, { pts: avg, c: 'var(--orange)' }]);
+  chart($('#wtChart', el), [{ pts: ws.map(k => ({ x: fmtD(k), y: D[k].weight })), c: 'var(--mut)', dots: 1, noLine: 1 }, { pts: avg, c: 'var(--orange)' }], body.goal && ws.length ? { goal: body.goal } : undefined);
 }
 
 // "Your mood averages 4.1 after 7–9 h nights vs 3.2 otherwise." Needs a few of each to say anything.

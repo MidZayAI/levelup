@@ -53,11 +53,25 @@ function habitsOf(cfg: any) {
 }
 
 // deno-lint-ignore no-explicit-any
-function decide(type: string, day: any, cfg: any, weekend: boolean) {
+// Same rule as the app: photo day every 14 days, or after a new weight milestone.
+// deno-lint-ignore no-explicit-any
+function photoDue(ph: any, date: string) {
+  if (!ph) return false;
+  if (ph.snooze && date < ph.snooze) return false;
+  if (ph.milestone) return true;
+  const last = (ph.sessions || []).map((x: { date: string }) => x.date).sort().pop();
+  if (!last) return false; // Day 1 is shown in the app, no push for it
+  return (Date.parse(date) - Date.parse(last)) / 864e5 >= 14;
+}
+
+// deno-lint-ignore no-explicit-any
+function decide(type: string, day: any, cfg: any, weekend: boolean, photo = false) {
   const done = day?.done || {};
   const hs = habitsOf(cfg);
   if (type === "wake") {
-    if (day?.wake || day?.sleep) return null;
+    const up = day?.wake || day?.sleep;
+    if (up && !photo) return null;
+    if (photo) return { title: "It's photo day", body: up ? "3 quick progress photos today. +30 XP." : "Tap \"I'm up\", then 3 quick progress photos. +30 XP.", url: up ? "#body" : "#today" };
     return { title: "Good morning", body: "Tap \"I'm up\" and log your sleep. An early win sets up the day.", url: "#today" };
   }
   if (type === "eve") {
@@ -126,7 +140,13 @@ Deno.serve(async (req) => {
         if (L.min < t || L.min > t + 120) continue;
         const dk = `${s.user_id}/${L.date}`;
         if (!(dk in days)) days[dk] = (await rest(`docs?user_id=eq.${s.user_id}&path=eq.days/${L.date}&select=data`))[0]?.data || null;
-        const msg = decide(type, days[dk], cfg, L.weekend);
+        let photo = false;
+        if (type === "wake") {
+          const pk = `${s.user_id}/photos`;
+          if (!(pk in days)) days[pk] = (await rest(`docs?user_id=eq.${s.user_id}&path=eq.photos/main&select=data`))[0]?.data || null;
+          photo = photoDue(days[pk], L.date);
+        }
+        const msg = decide(type, days[dk], cfg, L.weekend, photo);
         last[type] = L.date; changed = true;
         if (msg && await send(s, msg, k)) sent++;
       }

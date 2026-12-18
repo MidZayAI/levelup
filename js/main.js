@@ -16,6 +16,7 @@ import * as progress_ from './views/progress.js';
 import * as settings_ from './views/settings.js';
 import * as shop_ from './views/shop.js';
 import * as money_ from './views/money.js';
+import * as body_ from './views/body.js';
 import * as Review from './views/review.js';
 
 const VIEWS = {
@@ -28,6 +29,7 @@ const VIEWS = {
   goals: { v: goals_, label: 'Life goals', icon: 'goal' },
   shop: { v: shop_, label: 'Treat shop', icon: 'quest' },
   money: { v: money_, label: 'Money', icon: 'coin' },
+  body: { v: body_, label: 'Body', icon: 'camera' },
   progress: { v: progress_, label: 'Progress', icon: 'chart' },
   settings: { v: settings_, label: 'Settings', icon: 'gear' },
 };
@@ -89,11 +91,11 @@ function railHTML() {
 function navHTML() {
   $('#nav').innerHTML = Object.entries(VIEWS).map(([k, x]) => `<a href="#${k}" class="${k === view ? 'on' : ''}">${ic(x.icon)}${x.label}</a>`).join('');
   $('#tabbar').innerHTML = TABS.map(k => k === 'more'
-    ? `<a href="#more" aria-label="More" class="${['quests', 'league', 'goals', 'shop', 'money', 'progress', 'settings', 'more'].includes(view) ? 'on' : ''}">${ic('more')}</a>`
+    ? `<a href="#more" aria-label="More" class="${['quests', 'league', 'goals', 'shop', 'money', 'body', 'progress', 'settings', 'more'].includes(view) ? 'on' : ''}">${ic('more')}</a>`
     : `<a href="#${k}" aria-label="${VIEWS[k].label}" class="${k === view ? 'on' : ''}">${ic(VIEWS[k].icon)}</a>`).join('');
 }
 function moreHTML() {
-  return `<h1 style="margin-bottom:16px">More</h1>${['quests', 'league', 'goals', 'shop', 'money', 'progress', 'settings'].map(k => `<a href="#${k}" class="habit" style="text-decoration:none"><span class="hi">${ic(VIEWS[k].icon)}</span><span class="nm">${VIEWS[k].label}</span></a>`).join('')}`;
+  return `<h1 style="margin-bottom:16px">More</h1>${['quests', 'league', 'goals', 'shop', 'money', 'body', 'progress', 'settings'].map(k => `<a href="#${k}" class="habit" style="text-decoration:none"><span class="hi">${ic(VIEWS[k].icon)}</span><span class="nm">${VIEWS[k].label}</span></a>`).join('')}`;
 }
 
 // ---------- render ----------
@@ -116,6 +118,7 @@ function route() {
   const h = location.hash.slice(1);
   view = VIEWS[h] || h === 'more' ? h : 'today';
   firstPaint[view] = false;
+  if (document.activeElement && $('#view').contains(document.activeElement)) document.activeElement.blur(); // a focused field would block the new screen
   window.scrollTo(0, 0);
   render();
 }

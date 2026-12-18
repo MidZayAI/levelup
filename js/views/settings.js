@@ -34,6 +34,15 @@ export function render(el, ctx) {
         ${k === 'wake' ? `<span class="small mut" style="font-weight:800">${G.fmtTime(c.wake?.goal || '09:00')}</span>` : `<input type="time" id="rt_${k}" value="${esc(r.t || '20:00')}" aria-label="${t} time" style="width:150px;padding:0 8px">`}
         <button class="btn sm ${r.on ? 'pri' : ''}" data-a="remTog" data-k="${k}">${r.on ? 'On' : 'Off'}</button></div>`; }).join('')}
   </div>
+  <div class="lbl">Body</div>
+  <div class="card stack">${(() => { const b = G.bodyInfo(); return `
+    <label class="row" style="font-weight:800">Start weight<span class="sp"></span><input type="number" step="0.1" inputmode="decimal" id="bStart" value="${esc(c.body?.start ?? '')}" placeholder="${b.start ?? 'lbs'}" style="width:120px"></label>
+    <label class="row" style="font-weight:800">Goal weight<span class="sp"></span><input type="number" step="0.1" inputmode="decimal" id="bGoal" value="${esc(c.body?.goal ?? '')}" placeholder="lbs" style="width:120px"></label>
+    <label class="row" style="font-weight:800">Milestone every<span class="sp"></span><select id="bStep" style="width:120px">${[2, 5, 10].map(n => `<option value="${n}" ${(+c.body?.step || 5) === n ? 'selected' : ''}>${n} lbs</option>`).join('')}</select></label>
+    <p class="mut small">Start weight defaults to your first weigh-in. Milestones use your 7-day average, so one heavy day never takes anything away.</p>`; })()}
+    ${c.photoLock ? `<div class="row rem" style="flex-wrap:wrap;gap:8px"><b class="sp" style="color:var(--head)">Photo passcode</b><button class="btn sm" data-a="pcChange">Change passcode</button></div>
+    <div id="pcBox" hidden class="stack"><input type="password" id="pcOld" placeholder="Current passcode" autocomplete="current-password"><input type="password" id="pcNew" placeholder="New passcode (6+)" autocomplete="new-password"><button class="btn pri" data-a="pcSave">Save new passcode</button></div>` : ''}
+  </div>
   <div class="lbl">Wake-up goal</div>
   <div class="card"><label class="row" style="font-weight:800">Be up by<span class="sp"></span><input type="time" id="wakeGoal" value="${esc(c.wake?.goal || '09:00')}" style="width:140px"></label>
     <p class="mut small" style="margin-top:8px">Start near when you wake now. After 5 on-time mornings in a week, the app offers moving it 15 minutes earlier.</p></div>
@@ -79,6 +88,10 @@ export function render(el, ctx) {
   };
   $('#ed', el).onchange = e => e.target.blur();
   const saveText = (id, f) => { const t = $(id, el); if (t) t.onchange = () => { const cc = G.cfg(); f(cc, t.value); G.saveCfg(cc); fx.toast('Saved.'); }; };
+  const num = v => (v === '' ? null : Math.round(parseFloat(v) * 10) / 10 || null);
+  saveText('#bStart', (cc, v) => { cc.body = { ...(cc.body || {}), start: num(v) }; });
+  saveText('#bGoal', (cc, v) => { cc.body = { ...(cc.body || {}), goal: num(v) }; });
+  saveText('#bStep', (cc, v) => { cc.body = { ...(cc.body || {}), step: +v || 5 }; });
   saveText('#reasons', (cc, v) => { cc.reasons = v.split('\n').map(x => x.trim()).filter(Boolean); });
   saveText('#tagsIn', (cc, v) => { cc.tags = v.split(',').map(x => x.trim()).filter(Boolean); });
   saveText('#wakeGoal', (cc, v) => { if (!v) return; cc.wake = { ...(cc.wake || {}), goal: v }; cc.remind = cc.remind || {}; cc.remind.wake = { ...(cc.remind.wake || { on: true }), t: v }; });
@@ -118,6 +131,14 @@ async function pushState(el) {
 }
 
 export const actions = {
+  pcChange() { const x = $('#pcBox'); x.hidden = !x.hidden; if (!x.hidden) $('#pcOld').focus(); },
+  async pcSave(b, ctx) {
+    const o = $('#pcOld').value, n = $('#pcNew').value;
+    if (n.length < 6) { fx.toast('New passcode needs 6+ characters.'); return; }
+    b.disabled = true; const V = await import('../vault.js'), ok = await V.changePass(o, n); b.disabled = false;
+    if (!ok) { fx.toast('Current passcode is not right.'); return; }
+    await V.forget(); V.lock(); fx.toast('Passcode changed. Unlock Body with the new one.'); ctx.rerender();
+  },
   async pushOn(b, ctx) {
     b.disabled = true; b.textContent = 'Turning on…';
     try { await Push.enable(); fx.sfx.level(); fx.toast('Reminders are on for this device.'); try { await Push.test(); } catch (e) {} }

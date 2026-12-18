@@ -48,3 +48,20 @@ alter table public.push_keys enable row level security;
 -- The reminder function runs as service_role; it needs these.
 grant select, insert, update, delete on public.push_keys, public.push_subs to service_role;
 grant select on public.docs to service_role;
+
+-- ---------- Progress photos (encrypted on the device before upload) ----------
+insert into storage.buckets (id, name, public, file_size_limit)
+values ('photos', 'photos', false, 5242880)
+on conflict (id) do update set public = false, file_size_limit = 5242880;
+drop policy if exists "photos: own folder read" on storage.objects;
+drop policy if exists "photos: own folder write" on storage.objects;
+drop policy if exists "photos: own folder update" on storage.objects;
+drop policy if exists "photos: own folder delete" on storage.objects;
+create policy "photos: own folder read" on storage.objects for select to authenticated
+  using (bucket_id = 'photos' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "photos: own folder write" on storage.objects for insert to authenticated
+  with check (bucket_id = 'photos' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "photos: own folder update" on storage.objects for update to authenticated
+  using (bucket_id = 'photos' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "photos: own folder delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'photos' and (storage.foldername(name))[1] = auth.uid()::text);
