@@ -1,5 +1,5 @@
 // Offline support: always load the newest version when online; fall back to the saved copy when offline.
-const V = 'levelup-v8';
+const V = 'levelup-v9';
 const FILES = ['./', 'index.html', 'config.js', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
   'js/main.js', 'js/util.js', 'js/store.js', 'js/sync.js', 'js/game.js', 'js/quests.js', 'js/league.js', 'js/fx.js', 'js/import.js',
   'js/views/today.js', 'js/views/path.js', 'js/views/quests.js', 'js/views/league.js', 'js/views/hoops.js', 'js/views/lift.js',

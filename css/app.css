@@ -384,3 +384,16 @@ details summary{cursor:pointer;font-weight:800;min-height:44px;display:flex;alig
 .pset{margin-bottom:12px}.btn.danger{background:var(--red,#ff5a5a);color:#fff;border-color:transparent}
 body.veil #view{filter:blur(28px)}
 .thumbs{max-width:420px}
+
+/* ---------- shot types ---------- */
+.moves{display:flex;flex-wrap:wrap;gap:6px}.moves.sm{margin-bottom:10px}
+.mvc{padding:7px 12px;border-radius:99px;border:2px solid var(--line);background:var(--soft);color:inherit;font:inherit;font-weight:800;font-size:14px;cursor:pointer}
+.mvc.on{background:var(--orange);border-color:var(--orange-d);color:#fff}.mvc i{font-style:normal;color:var(--gold-d)}.mvc.on i{color:#fff}
+.mvc.add{background:none;border-style:dashed;color:var(--mut)}
+.dirs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
+.dirs button{padding:9px 4px;border-radius:12px;border:2px solid var(--line);background:none;color:inherit;font:inherit;font-weight:800;font-size:14px;cursor:pointer}
+.dirs button.on{background:var(--blue);border-color:var(--blue-d);color:#fff}
+.chip small{font-size:11px;opacity:.8;margin-left:2px}
+.mvrow{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:2px solid var(--line)}.mvrow:last-of-type{border-bottom:0}
+.mvrow small{display:block}.mvrow .lr{display:flex;gap:8px;font-size:13px;font-weight:800;color:var(--mut)}.mvrow .pc{font-size:20px;color:var(--head);min-width:52px;text-align:right}
+.mvstats .tip{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--blue-s);font-weight:800}

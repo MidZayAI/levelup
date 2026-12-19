@@ -145,12 +145,42 @@ export function streakInfo(c = cfg(), g = game()) {
 export const shotsOf = r => r.reduce((a, x) => [a[0] + x.m, a[1] + x.a], [0, 0]);
 export const pct = (m, a) => (a ? Math.round(m / a * 100) : 0);
 export const shootList = () => Object.entries(S.list('shoot')).map(([id, v]) => ({ id, ...v })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-export function shTarget() {
-  const l = shootList().slice(-3);
-  if (!l.length) return 40;
-  const avg = sum(l.map(s => { const [m, t] = shotsOf(s.rounds); return m / t * 100; })) / l.length;
-  return Math.min(95, Math.round(avg) + 2);
+// ---------- three-point shot types ----------
+export const DIFFS = [['Easy', 1], ['Medium', 1.1], ['Hard', 1.25], ['Very hard', 1.4]];
+export const SHOT_MOVES = [
+  { id: 'spot', name: 'Spot-up', ab: 'Spot', d: 1 }, { id: 'cs', name: 'Catch & shoot', ab: 'C&S', d: 1 },
+  { id: 'tt', name: 'Triple threat', ab: 'TT', d: 1.1 }, { id: 'pull', name: 'Pull-up', ab: 'Pull', d: 1.25 },
+  { id: 'cross', name: 'Crossover', ab: 'X', d: 1.3 }, { id: 'step', name: 'Stepback', ab: 'SB', d: 1.4 },
+  { id: 'xstep', name: 'Cross → stepback', ab: 'X-SB', d: 1.5 }, { id: 'side', name: 'Sidestep', ab: 'Side', d: 1.25 },
+  { id: 'reloc', name: 'Relocate', ab: 'Reloc', d: 1.25 },
+];
+export const shotMoves = (c = cfg()) => [...SHOT_MOVES, ...(c.shotMoves || [])];
+export const moveOf = (id, c) => shotMoves(c).find(m => m.id === id) || SHOT_MOVES[0];
+export const DIRS = { l: '←', s: '', r: '→' }, DIRNAME = { l: 'left', s: 'straight', r: 'right' };
+export const roundMove = r => ({ mv: r.mv || 'spot', dir: r.dir || 's' });
+const ofMove = (rounds, mv, dir) => rounds.filter(r => { const x = roundMove(r); return x.mv === mv && (!dir || x.dir === dir); });
+// Target for one move: average of the last 3 sessions with 5+ tries of it, +2. New moves start near 40% ÷ difficulty.
+export function shTarget(mv = 'spot') {
+  const l = shootList().map(s => shotsOf(ofMove(s.rounds, mv))).filter(([, a]) => a >= 5).slice(-3);
+  if (!l.length) return Math.round(40 / moveOf(mv).d);
+  return Math.min(95, Math.round(sum(l.map(([m, a]) => m / a * 100)) / l.length) + 2);
 }
+// Makes you'd expect for this mix of shots, at each move's own target.
+export function mixTarget(rounds) {
+  const t = {}; return sum(rounds.map(r => { const { mv } = roundMove(r); t[mv] = t[mv] ?? shTarget(mv); return r.a * t[mv] / 100; }));
+}
+// All-time stats per move: {mv: {m, a, l:[m,a], r:[m,a], last}}
+export function moveStats(L = shootList()) {
+  const out = {};
+  for (const s of L) for (const r of s.rounds) {
+    const { mv, dir } = roundMove(r), o = out[mv] = out[mv] || { m: 0, a: 0, l: [0, 0], r: [0, 0], s: [0, 0], last: null };
+    o.m += r.m; o.a += r.a; o[dir][0] += r.m; o[dir][1] += r.a;
+  }
+  for (const mv in out) { const s = L.slice().reverse().find(x => ofMove(x.rounds, mv).length); out[mv].last = s ? pct(...shotsOf(ofMove(s.rounds, mv))) : null; }
+  return out;
+}
+export const movePct = (s, mv, dir) => pct(...shotsOf(ofMove(s.rounds, mv, dir)));
+export { ofMove };
 export const liftList = () => Object.entries(S.list('lift')).map(([id, v]) => ({ id, ...v })).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 export const cellV = (w, n, r, ab) => { const v = w.ss?.[n]?.[r]?.[ab]; return typeof v === 'number' ? v : null; };
 export function lfTarget(n, r, ab) {
