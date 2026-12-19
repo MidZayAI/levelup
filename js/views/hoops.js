@@ -8,7 +8,7 @@ const KEY = 'levelup-shoot-draft';
 let sd = { rounds: [], set: 0, att: 10, mv: 'spot', dir: 's' };
 try { sd = { ...sd, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch (e) {}
 const saveDraft = () => { try { localStorage.setItem(KEY, JSON.stringify(sd)); } catch (e) {} };
-let filt = 'all', addOpen = false;
+let filt = 'all', addOpen = false, showAll = false;
 const label = (mv, dir, c) => G.moveOf(mv, c).ab + (G.DIRS[dir] || '');
 const typesOf = (rounds, c) => { const t = {}; rounds.forEach(r => { const { mv } = G.roundMove(r); t[mv] = (t[mv] || 0) + r.a; }); return Object.entries(t).map(([k, n]) => `${G.moveOf(k, c).ab} ${n}`).join(' · '); };
 
@@ -58,9 +58,9 @@ export function render(el, ctx) {
     ${L.length ? `<p class="small" style="margin-top:8px">First set: <b>${G.pct(...fs)}%</b> · After breaks: <b>${rs[1] ? G.pct(...rs) + '%' : '–'}</b>${rs[1] && G.pct(...fs) - G.pct(...rs) >= 5 ? '. You fade as you tire, so leg and conditioning work should help your shot.' : rs[1] && G.pct(...rs) - G.pct(...fs) >= 5 ? '. You heat up as you go, so warm up longer before your first set.' : ''}</p>` : ''}</div>
   <div class="lbl">History</div>
   <div class="card tbl"><table><thead><tr><th>Date</th><th>Made</th><th>%</th><th>Types</th><th>First set</th><th></th></tr></thead><tbody>
-    ${L.slice().reverse().map(s => { const [mm, aa] = G.shotsOf(s.rounds), f = G.shotsOf(s.rounds.filter(r => r.s === 0));
+    ${L.slice().reverse().slice(0, showAll ? 9999 : 15).map(s => { const [mm, aa] = G.shotsOf(s.rounds), f = G.shotsOf(s.rounds.filter(r => r.s === 0));
       return `<tr><td>${fmtD(s.date)}</td><td>${mm}/${aa}</td><td><b>${G.pct(mm, aa)}%</b></td><td class="small">${esc(typesOf(s.rounds, c))}</td><td>${G.pct(...f)}%</td><td><button class="btn sm ghost" data-a="delShot" data-id="${esc(s.id)}" aria-label="Delete session">${ic('x')}</button></td></tr>`; }).join('') || '<tr><td colspan="6" class="mut">No sessions yet.</td></tr>'}
-  </tbody></table></div>`;
+  </tbody></table>${L.length > 15 && !showAll ? `<button class="lnk" data-a="shAll" style="margin-top:10px">Show all ${L.length} sessions</button>` : ''}</div>`;
   const CL = filt === 'all' ? L : L.filter(s => G.ofMove(s.rounds, filt).length);
   chart($('#shChart', el), [{ pts: CL.map(s => ({ x: fmtD(s.date), y: filt === 'all' ? G.pct(...G.shotsOf(s.rounds)) : G.movePct(s, filt) })), c: 'var(--orange)' }],
     { goal: filt === 'all' ? G.shTarget('spot') : G.shTarget(filt), fmt: v => Math.round(v) + '%' });
@@ -79,6 +79,7 @@ function weakSide(used, ms) {
 export const actions = {
   shMove(b, ctx) { sd.mv = b.dataset.mv; fx.sfx.tap(); saveDraft(); ctx.rerender(); },
   shDir(b, ctx) { sd.dir = b.dataset.d; fx.sfx.tap(); saveDraft(); ctx.rerender(); },
+  shAll(b, ctx) { showAll = true; ctx.rerender(); },
   shFilt(b, ctx) { filt = b.dataset.f; ctx.rerender(); },
   shAddOpen(b, ctx) { addOpen = !addOpen; ctx.rerender(); setTimeout(() => $('#mvName')?.focus(), 50); },
   shAddMove(b, ctx) {

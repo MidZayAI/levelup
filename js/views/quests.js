@@ -7,7 +7,7 @@ import { chestMoment } from './path.js';
 const QI = { xp: 'bolt', perfect: 'star', habits: 'check', step: 'crown', shoot: 'ball', shots: 'ball', stretch: 'bolt', workout: 'lift', apply: 'goal' };
 
 export function render(el, ctx) {
-  const T = ctx.T, qs = Q.questsFor(T), c = ctx.c, g = G.game(), lv = G.levelInfo(c);
+  const T = ctx.T, qs = Q.questsFor(T), c = ctx.c, g = G.game(), lv = G.levelInfo();
   const now = new Date(), mid = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1), left = mid - now;
   const pending = Object.keys(g.chests).length, readyPath = [];
   for (let n = 5; n <= lv.L; n += 5) if (G.isChest(n) && !g.chests['L' + n]) readyPath.push(n);

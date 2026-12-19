@@ -30,7 +30,10 @@ export async function init() {
   }
 }
 
+let ver = 0;
+export const version = () => ver;
 function persist(doc) {
+  ver++;
   mem.set(doc.path, doc);
   if (idb) try { tx('readwrite').put(doc); } catch (e) { console.warn(e); }
 }

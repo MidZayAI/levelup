@@ -7,6 +7,11 @@ import { esc, ic, uid, $ } from '../util.js';
 
 const ICONS = ['star', 'bolt', 'ball', 'lift', 'scale', 'goal', 'timer', 'crown'];
 
+export function syncText() {
+  const st = Sync.getStatus();
+  return { syncing: 'Syncing…', synced: 'All synced', error: 'Sync problem: ' + (st.msg || ''), offline: 'Offline. Will sync when you reconnect.', idle: 'Ready' }[st.state] || st.state;
+}
+let lastPush = '', lastSteps = ''; // last reminder-box contents, so redraws don't flash "Checking…"
 function account() {
   if (!Sync.configured()) return `<div class="card"><h3>Sync is off</h3><p class="mut">Your data is saved on this device only. To sync your phone and computer, add your free Supabase project's keys to <b>config.js</b>. The README walks you through it.</p></div>`;
   const u = Sync.user(), st = Sync.getStatus();
@@ -15,8 +20,7 @@ function account() {
     <input id="aPass" type="password" autocomplete="current-password" placeholder="Password (6+ characters)" minlength="6" required style="width:100%">
     <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn pri" type="submit" data-mode="in">Sign in</button><button class="btn blue" type="submit" data-mode="up">Create account</button></div></form>
     <p class="small" id="aMsg" style="margin-top:10px"></p></div>`;
-  const label = { syncing: 'Syncing…', synced: 'All synced', error: 'Sync problem: ' + (st.msg || ''), offline: 'Offline. Will sync when you reconnect.', idle: 'Ready' }[st.state] || st.state;
-  return `<div class="card"><h3>Account</h3><p>Signed in as <b>${esc(u.email)}</b></p><p class="mut small" style="margin:4px 0 12px">${esc(label)}</p>
+  return `<div class="card"><h3>Account</h3><p>Signed in as <b>${esc(u.email)}</b></p><p class="mut small" id="syncLabel" style="margin:4px 0 12px">${esc(syncText())}</p>
     <div class="row" style="gap:10px"><button class="btn blue" data-a="syncNow">${ic('sync')} Sync now</button><button class="btn" data-a="signOut">Sign out</button></div></div>`;
 }
 
@@ -27,13 +31,19 @@ export function render(el, ctx) {
   <div class="lbl">Reminders</div>
   <div class="card stack" id="remCard">
     <p class="mut small">Nudges on this device, only when you actually need one. Needs sign-in.</p>
-    <div id="pushState" class="row" style="gap:10px;flex-wrap:wrap"><span class="mut small">Checking…</span></div>
+    <div id="pushState" class="row" style="gap:10px;flex-wrap:wrap;min-height:44px">${lastPush || '<span class="mut small">Checking…</span>'}</div>
+    <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn sm" data-a="pushCheck">Run checkup</button><button class="btn sm ghost" data-a="pushRe">Re-connect this phone</button></div>
+    <div id="pushSteps" class="checkup">${lastSteps}</div>
     ${[['wake', 'Wake up', 'At your wake goal, if you haven\'t tapped "I\'m up"'], ['eve', 'Evening check-in', 'If eating, mood or your streak tracker aren\'t logged'], ['risk', 'Streak at risk', 'If today doesn\'t count toward your streak yet']].map(([k, t, d]) => {
       const r = (c.remind || {})[k] || {};
       return `<div class="row rem"><div class="sp"><b style="color:var(--head)">${t}</b><small class="mut" style="display:block">${d}</small></div>
         ${k === 'wake' ? `<span class="small mut" style="font-weight:800">${G.fmtTime(c.wake?.goal || '09:00')}</span>` : `<input type="time" id="rt_${k}" value="${esc(r.t || '20:00')}" aria-label="${t} time" style="width:150px;padding:0 8px">`}
         <button class="btn sm ${r.on ? 'pri' : ''}" data-a="remTog" data-k="${k}">${r.on ? 'On' : 'Off'}</button></div>`; }).join('')}
   </div>
+  <div class="lbl">Routines</div>
+  <div class="card stack">${(c.routines || []).map((r, ri) => `<div class="rted"><input id="rtn_${ri}" value="${esc(r.name)}" aria-label="Routine name" style="width:100%;font-weight:800">
+    <div class="tags" style="margin-top:8px">${c.habits.filter(h => !G.isTracker(h) && h.sched !== 'counter').map(h => `<button class="chip tag${r.habits.includes(h.id) ? ' on' : ''}" data-a="rtHab" data-r="${ri}" data-h="${esc(h.id)}">${esc(h.name)}</button>`).join('')}</div></div>`).join('')}
+    <p class="mut small">Tap habits to put them in a routine. On Today, run it as a quick checklist; finishing every step gives +10 XP.</p></div>
   <div class="lbl">Body</div>
   <div class="card stack">${(() => { const b = G.bodyInfo(); return `
     <label class="row" style="font-weight:800">Start weight<span class="sp"></span><input type="number" step="0.1" inputmode="decimal" id="bStart" value="${esc(c.body?.start ?? '')}" placeholder="${b.start ?? 'lbs'}" style="width:120px"></label>
@@ -92,6 +102,7 @@ export function render(el, ctx) {
   saveText('#bStart', (cc, v) => { cc.body = { ...(cc.body || {}), start: num(v) }; });
   saveText('#bGoal', (cc, v) => { cc.body = { ...(cc.body || {}), goal: num(v) }; });
   saveText('#bStep', (cc, v) => { cc.body = { ...(cc.body || {}), step: +v || 5 }; });
+  (c.routines || []).forEach((r, ri) => saveText('#rtn_' + ri, (cc, v) => { if (v.trim() && cc.routines[ri]) cc.routines[ri].name = v.trim(); }));
   saveText('#reasons', (cc, v) => { cc.reasons = v.split('\n').map(x => x.trim()).filter(Boolean); });
   saveText('#tagsIn', (cc, v) => { cc.tags = v.split(',').map(x => x.trim()).filter(Boolean); });
   saveText('#wakeGoal', (cc, v) => { if (!v) return; cc.wake = { ...(cc.wake || {}), goal: v }; cc.remind = cc.remind || {}; cc.remind.wake = { ...(cc.remind.wake || { on: true }), t: v }; });
@@ -122,15 +133,19 @@ export function render(el, ctx) {
 }
 async function pushState(el) {
   const box = $('#pushState', el); if (!box) return;
-  if (!Push.supported()) { box.innerHTML = '<span class="mut small">This browser can\'t show reminders. On Android, open the app in Chrome.</span>'; return; }
-  if (!Sync.user()) { box.innerHTML = '<span class="mut small">Sign in above first, then turn reminders on.</span>'; return; }
-  const sub = await Push.current().catch(() => null), on = sub && Notification.permission === 'granted';
-  box.innerHTML = on
-    ? `<span class="good small" style="font-weight:800">${ic('bell')} On for this device</span><span class="sp"></span><button class="btn sm blue" data-a="pushTest">Send a test</button><button class="btn sm" data-a="pushOff">Turn off</button>`
-    : `<button class="btn pri" data-a="pushOn">${ic('bell')} Turn on reminders</button>`;
+  let h;
+  if (!Push.supported()) h = '<span class="mut small">This browser can\'t show reminders. On Android, open the app in Chrome.</span>';
+  else if (!Sync.user()) h = '<span class="mut small">Sign in above first, then turn reminders on.</span>';
+  else {
+    const sub = await Push.current().catch(() => null), on = sub && Notification.permission === 'granted';
+    h = on ? `<span class="good small" style="font-weight:800">${ic('bell')} On for this device</span><span class="sp"></span><button class="btn sm blue" data-a="pushTest">Send a test</button><button class="btn sm" data-a="pushOff">Turn off</button>`
+      : `<button class="btn pri" data-a="pushOn">${ic('bell')} Turn on reminders</button>`;
+  }
+  if (h !== lastPush || box.innerHTML !== h) { lastPush = h; if (box.isConnected) box.innerHTML = h; }
 }
 
 export const actions = {
+  rtHab(b) { const c = G.cfg(), r = c.routines[+b.dataset.r], id = b.dataset.h; if (!r) return; r.habits = r.habits.includes(id) ? r.habits.filter(x => x !== id) : [...r.habits, id]; G.saveCfg(c); fx.sfx.tap(); },
   pcChange() { const x = $('#pcBox'); x.hidden = !x.hidden; if (!x.hidden) $('#pcOld').focus(); },
   async pcSave(b, ctx) {
     const o = $('#pcOld').value, n = $('#pcNew').value;
@@ -141,12 +156,24 @@ export const actions = {
   },
   async pushOn(b, ctx) {
     b.disabled = true; b.textContent = 'Turning on…';
-    try { await Push.enable(); fx.sfx.level(); fx.toast('Reminders are on for this device.'); try { await Push.test(); } catch (e) {} }
+    try { await Push.enable(); fx.sfx.level(); fx.toast('Reminders are on. Running a checkup…'); await actions.pushCheck(null, ctx); }
     catch (e) { fx.toast(e.message); }
-    ctx.rerender();
+    lastPush = ''; ctx.rerender();
+  },
+  async pushCheck(b, ctx) {
+    if (b) b.disabled = true;
+    const draw = steps => { lastSteps = steps.map(s => `<div class="ck ${s.ok ? 'ok' : 'bad'}"><b>${s.ok ? '✅' : '❌'} ${esc(s.name)}</b><small>${esc(s.msg || '')}</small>${s.ok && !/Did it pop up/.test(s.msg) ? '' : `<small class="fix">${esc(s.fix || '')}</small>`}</div>`).join(''); const box = $('#pushSteps'); if (box) box.innerHTML = lastSteps; };
+    lastSteps = '<p class="mut small">Checking…</p>'; const box = $('#pushSteps'); if (box) box.innerHTML = lastSteps;
+    try { await Push.checkup(draw); } catch (e) { fx.toast(e.message); }
+    if (b) b.disabled = false; lastPush = ''; pushState(document);
+  },
+  async pushRe(b, ctx) {
+    b.disabled = true; b.textContent = 'Re-connecting…';
+    try { await Push.reconnect(); fx.toast('Phone re-connected.'); await actions.pushCheck(null, ctx); } catch (e) { fx.toast(e.message); }
+    b.disabled = false; b.textContent = 'Re-connect this phone';
   },
   async pushOff(b, ctx) { await Push.disable(); fx.toast('Reminders off for this device.'); ctx.rerender(); },
-  async pushTest(b) { b.disabled = true; try { const n = await Push.test(); fx.toast(n ? 'Test sent. It should pop up in a few seconds.' : 'No devices found. Turn reminders on again.'); } catch (e) { fx.toast(e.message); } b.disabled = false; },
+  async pushTest(b) { b.disabled = true; try { const j = await Push.test(), bad = (j.results || []).find(r => !r.ok); fx.toast(j.sent ? 'Test sent. It should pop up in a few seconds.' : bad ? `Push service said no (${bad.status}). Run the checkup.` : 'No devices found. Tap Re-connect this phone.'); } catch (e) { fx.toast(e.message); } b.disabled = false; },
   remTog(b) { const c = G.cfg(), k = b.dataset.k; c.remind = c.remind || {}; c.remind[k] = { ...(c.remind[k] || {}), on: !(c.remind[k] || {}).on }; G.saveCfg(c); fx.sfx.tap(); },
   moneyTog() { const c = G.cfg(); c.money = !c.money; G.saveCfg(c); fx.sfx.tap(); },
   addHab() { const i = $('#newHab'), v = i.value.trim(); if (!v) return; const c = G.cfg(); c.habits.push({ id: uid(), name: v, xp: 10, sched: 'daily', icon: ICONS[c.habits.length % ICONS.length] }); i.value = ''; i.blur(); G.saveCfg(c); fx.sfx.tap(); },

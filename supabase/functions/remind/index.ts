@@ -89,6 +89,22 @@ function decide(type: string, day: any, cfg: any, weekend: boolean, photo = fals
 }
 
 // deno-lint-ignore no-explicit-any
+// deno-lint-ignore no-explicit-any
+async function sendResult(sub: any, payload: unknown, k: Keys) {
+  try {
+    await webpush.sendNotification(
+      { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+      JSON.stringify(payload),
+      { vapidDetails: { subject: "https://midzayai.github.io/levelup/", publicKey: k.public, privateKey: k.private }, TTL: 3600 },
+    );
+    return { ok: true, status: 201, msg: "" };
+  // deno-lint-ignore no-explicit-any
+  } catch (e: any) {
+    if (e?.statusCode === 404 || e?.statusCode === 410) await rest(`push_subs?endpoint=eq.${encodeURIComponent(sub.endpoint)}`, { method: "DELETE" });
+    return { ok: false, status: e?.statusCode || 0, msg: String(e?.body || e?.message || e).slice(0, 200) };
+  }
+}
+
 async function send(sub: any, payload: unknown, k: Keys) {
   try {
     await webpush.sendNotification(
@@ -120,8 +136,12 @@ Deno.serve(async (req) => {
       const user = await ur.json();
       const subs = await rest(`push_subs?user_id=eq.${user.id}&select=*`);
       let sent = 0;
-      for (const s of subs) if (await send(s, { title: "Level up", body: "Reminders are on. You'll only get a nudge when you need one.", url: "#today" }, k)) sent++;
-      return json({ sent });
+      const results = [];
+      for (const s of subs) {
+        const r = await sendResult(s, { title: "Level up", body: "Reminders are on. You'll only get a nudge when you need one.", url: "#today" }, k);
+        results.push({ endpoint: s.endpoint, ...r }); if (r.ok) sent++;
+      }
+      return json({ sent, devices: subs.length, results });
     }
 
     // Scheduled run.

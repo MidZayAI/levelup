@@ -1,10 +1,10 @@
 // Offline support: always load the newest version when online; fall back to the saved copy when offline.
-const V = 'levelup-v9';
+const V = 'levelup-v10';
 const FILES = ['./', 'index.html', 'config.js', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
   'js/main.js', 'js/util.js', 'js/store.js', 'js/sync.js', 'js/game.js', 'js/quests.js', 'js/league.js', 'js/fx.js', 'js/import.js',
   'js/views/today.js', 'js/views/path.js', 'js/views/quests.js', 'js/views/league.js', 'js/views/hoops.js', 'js/views/lift.js',
   'js/views/goals.js', 'js/views/progress.js', 'js/views/settings.js', 'js/views/chart.js',
-  'js/views/shop.js', 'js/views/money.js', 'js/views/body.js', 'js/vault.js', 'js/views/review.js', 'js/urge.js', 'js/push.js'];
+  'js/views/shop.js', 'js/views/money.js', 'js/views/body.js', 'js/vault.js', 'js/views/review.js', 'js/urge.js', 'js/push.js', 'js/routine.js', 'js/views/wrapped.js'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

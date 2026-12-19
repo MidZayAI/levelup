@@ -6,7 +6,7 @@ import { esc, ic, uid, fmtD, $ } from '../util.js';
 export const COIN = (cls = '') => `<svg class="coin ${cls}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#ffc53d" stroke="#d99a00" stroke-width="2"/><circle cx="12" cy="12" r="6" fill="none" stroke="#d99a00" stroke-width="1.6"/><path d="M12 8.5v7" stroke="#d99a00" stroke-width="2" stroke-linecap="round"/></svg>`;
 
 export function render(el, ctx) {
-  const c = ctx.c, g = G.game(), ci = G.coinInfo(g), buys = (g.buys || []).slice().reverse();
+  const c = ctx.c, g = G.game(), ci = G.coinInfo(), buys = (g.buys || []).slice().reverse();
   const log = (g.coinLog || []).slice(-5).reverse();
   el.innerHTML = `
   <section class="hero gold-hero"><div class="coinbig">${COIN('art')}</div>

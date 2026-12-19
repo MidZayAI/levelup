@@ -54,7 +54,7 @@ function popHTML(n, lv, c, g) {
 }
 
 export function render(el, ctx, first) {
-  const c = ctx.c, g = G.game(), lv = G.levelInfo(c);
+  const c = ctx.c, g = G.game(), lv = G.levelInfo();
   const lastUnit = Math.floor((lv.L + 8) / 10) + 1;
   let h = `<h1 style="margin-bottom:4px">Your path</h1><p class="mut" style="margin-bottom:8px">Level nodes, chests every 5 levels, and a boss every 3rd level. Bosses only fall to life-goal steps.</p>`;
   for (let u = 0; u < lastUnit; u++) {

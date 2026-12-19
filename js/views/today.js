@@ -5,6 +5,7 @@ import { esc, ic, CHEST, pd, isWk, wkStart, daysBetween, addD, today as realToda
 import * as S from '../store.js';
 import { chestMoment } from './path.js';
 import * as Urge from '../urge.js';
+import * as Rt from '../routine.js';
 
 export function goalQuest(c, T) {
   const ws = wkStart(T), doneWk = G.allSteps(c).filter(x => x.done && x.done >= ws).length;
@@ -90,11 +91,17 @@ function habitRow(h, d, r) {
   const extra = h.sched === 'weekly' ? ` · ${G.weekCount(h.id, wkStart(d._T))}/${h.per || 2} this week` : '';
   const xp = done ? d.done[h.id] : h.xp;
   return `<div class="habit${done ? ' done' : ''}" data-a="tog" data-id="${esc(h.id)}" role="button" tabindex="0" aria-pressed="${done}">
-    <span class="hi">${icon}</span><span class="nm">${esc(h.name)}${G.focusMult(h.id, d._T) > 1 ? ` <span class="focus" title="This week's focus: 1.5x XP">${ic('star')} Focus</span>` : ''}<small>${done && xp > h.xp * G.mult() ? 'Critical! ' : ''}${done ? 'Done' : 'Tap to complete'}${extra}</small></span>
+    <span class="hi">${icon}</span><span class="nm">${esc(h.name)}${G.focusMult(h.id, d._T) > 1 ? ` <span class="focus" title="This week's focus: 1.5x XP">${ic('star')} Focus</span>` : ''}${!done && G.bounceFor(h, d._T) ? ' <span class="bounce">Bounce back +5</span>' : ''}<small>${done && xp > h.xp * G.mult() ? 'Critical! ' : ''}${done ? 'Done' : 'Tap to complete'}${extra}</small></span>
     <span class="xp">${done ? '+' : ''}${xp} XP</span></div>`;
 }
 
 function trend() { const b = G.bodyInfo(); return b.n >= 3 && b.start ? (b.down > 0 ? ` · Trend: down ${b.down}` : ' · Trend: holding steady') : ''; }
+function routineCards(c, d) {
+  const late = new Date().getHours() >= 15, rs = (c.routines || []).filter(r => Rt.routineHabits(r, c).length).sort((a, b) => (late ? (a.id === 'pm' ? -1 : 1) : (a.id === 'am' ? -1 : 1)));
+  if (!rs.length) return '';
+  return `<div class="rts">${rs.map(r => { const [n, of] = Rt.routineDone(r, d, c), all = n === of;
+    return `<button class="rtc${all ? ' done' : ''}" data-a="rtOpen" data-id="${esc(r.id)}"><span class="hi">${ic(all ? 'check' : r.id === 'pm' ? 'moon' : 'sun')}</span><span class="sp"><b>${esc(r.name)}</b><small>${all ? (d.done['routine:' + r.id] ? 'Done · +10 XP bonus' : 'All done') : `${n} of ${of} · Start`}</small></span><span class="pring" style="--p:${of ? n / of * 100 : 0}"></span></button>`; }).join('')}</div>`;
+}
 function photoCard(T) {
   const due = G.photoDue(T); if (!due) return '';
   const t = due.why === '5lb' ? `You're down ${due.lb} lbs!` : due.why === 'first' ? 'Take your Day 1 photos' : 'Progress photo day';
@@ -105,7 +112,7 @@ function photoCard(T) {
 
 export function render(el, ctx) {
   const c = ctx.c, T = ctx.T, d = G.day(T); d._T = T;
-  const r = G.req(c, T), lv = G.levelInfo(c), todayXP = G.dayXP(G.day(T)), goal = c.dailyGoal || 100;
+  const r = G.req(c, T), lv = G.levelInfo(), todayXP = G.dayXP(G.day(T)), goal = c.dailyGoal || 100;
   const frac = Math.min(1, todayXP / goal), C = 2 * Math.PI * 40;
   const g = G.game(), boostLeft = Math.max(0, (g.boostUntil || 0) - Date.now());
   const evening = new Date().getHours() >= 18 || T < realToday();
@@ -125,6 +132,7 @@ export function render(el, ctx) {
       <p class="sub">${lv.gated ? `Boss ahead! Finish a life-goal step to reach level ${lv.L + 1}.${lv.banked ? ` ${lv.banked} XP banked.` : ''}` : `${lv.rest} / ${lv.need} XP to level ${lv.L + 1}`}${todayXP >= goal ? ' · Daily goal hit!' : ''}</p>
     </div>
   </section>
+  ${routineCards(c, d)}
   ${photoCard(T)}
   ${goalQuest(c, T)}
   ${groups.map(([t, f, w]) => { const hs = c.habits.filter(f); return hs.length || w ? `<div class="lbl">${t}</div>${w ? wakeCard(c, d, T) : ''}${hs.map(h => habitRow(h, d, r)).join('')}` : ''; }).join('')}
@@ -140,11 +148,13 @@ export const actions = {
   tog(b, ctx) {
     const T = ctx.T, id = b.dataset.id, h = G.hab(ctx.c, id); if (!h) return;
     const d = G.day(T);
-    if (d.done[id]) { delete d.done[id]; G.saveDay(T, d); fx.sfx.undo(); return; }
+    if (d.done[id]) { delete d.done[id]; delete d.done['bounce:' + id]; G.saveDay(T, d); fx.sfx.undo(); return; }
     const crit = Math.random() < 0.1, x = Math.round(h.xp * (crit ? 2 : 1) * G.mult() * G.focusMult(id, T));
     fx.floatXP(b, (crit ? 'CRIT +' : '+') + x + ' XP', crit);
     crit ? fx.sfx.crit() : fx.sfx.check();
-    ctx.act(() => { d.done[id] = x; G.saveDay(T, d); });
+    const bounce = G.bounceFor(h, T) && !d.done['bounce:' + id];
+    ctx.act(() => { d.done[id] = x; if (bounce) d.done['bounce:' + id] = Math.round(5 * G.mult()); G.saveDay(T, d); });
+    if (bounce) fx.toast('Never miss twice. Back on track! +5');
   },
   cnt(b, ctx) {
     const T = ctx.T, id = b.dataset.id, h = G.hab(ctx.c, id), n = +b.dataset.n; if (!h) return;
@@ -163,6 +173,11 @@ export const actions = {
     if (first) { const x = Math.round((h?.xp || 5) * G.mult()); d.done.weigh = x; fx.sfx.check(); fx.floatXP(b, '+' + x + ' XP'); }
     ctx.act(() => G.saveDay(T, d));
     if (!first) fx.toast('Weight updated.');
+    milestoneCheck(ctx);
+  },
+};
+// After any weigh-in: pay a newly reached 5-lb milestone (7-day average).
+export function milestoneCheck(ctx) {
     const lb = G.weightMilestone();
     if (lb) {
       G.addCoins(100, `Down ${lb} lbs`); const r = Q.openChest('path', 'wt' + lb);
@@ -170,7 +185,9 @@ export const actions = {
         stats: [{ label: 'Coins', value: 100, prefix: '+', color: 'var(--gold-d)' }, { label: 'Chest', value: Q.rewardText(r), color: 'var(--orange)' }],
         extra: '<p class="mut" style="margin:-6px 0 18px">Milestone photo unlocked. Find it on Today.</p>', sound: fx.sfx.perfect, confetti: true, then: () => ctx.rerender() });
     }
-  },
+}
+Object.assign(actions, {
+  rtOpen(b, ctx) { const r = (ctx.c.routines || []).find(x => x.id === b.dataset.id); if (r) Rt.open(r, ctx); },
   photoGo(b, ctx) { ctx.go('body'); },
   photoSnooze(b, ctx) { const p = G.photos(); p.snooze = addD(ctx.T, 1); S.put('photos/main', p); fx.toast('Tomorrow it is.'); ctx.rerender(); },
   photoSkip(b, ctx) { const p = G.photos(); p.snooze = addD(ctx.T, G.PHOTO_EVERY); delete p.milestone; S.put('photos/main', p); fx.toast('Skipped. Next one in 2 weeks.'); ctx.rerender(); },
@@ -266,7 +283,7 @@ export const actions = {
     ctx.act(() => G.saveDay(T, d));
     if (d.cnt.urge === 1) fx.toast('Urge beaten. That is the real win.');
   },
-};
+});
 document.addEventListener('input', e => { if (e.target.id === 'slIn') { const o = document.getElementById('slv'); if (o) o.textContent = e.target.value + ' h'; } });
 document.addEventListener('change', e => {
   if (e.target.id === 'slIn') e.target.blur();

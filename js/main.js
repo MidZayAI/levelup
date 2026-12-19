@@ -18,6 +18,7 @@ import * as shop_ from './views/shop.js';
 import * as money_ from './views/money.js';
 import * as body_ from './views/body.js';
 import * as Review from './views/review.js';
+import * as Wrapped from './views/wrapped.js';
 
 const VIEWS = {
   today: { v: today_, label: 'Today', icon: 'home' },
@@ -88,11 +89,13 @@ function railHTML() {
     ${qs.map(q => { const p = Math.min(Q.progress(q, T), q.target); return `<div style="margin:10px 0"><div class="small" style="font-weight:800;color:var(--head)">${esc(q.label)}</div><div class="row" style="gap:8px;margin-top:6px"><div class="pbar sm gold sp"><i style="width:${p / q.target * 100}%"></i></div>${q.claimed ? ic('check') : CHEST(false, 'mini')}</div></div>`; }).join('')}</div>
   <div class="card"><div class="row" style="gap:12px">${FLAME()}<div><h3 style="margin:0">${s.s} day streak</h3><p class="mut small">${s.todayOk ? 'Today counts. Nice.' : 'Check off 60% of today\'s habits to keep it.'}</p></div></div></div>`;
 }
+// Only touch the page when the markup actually changed (no needless repaints).
+const setH = (el, h) => { if (el && el.__h !== h) { el.innerHTML = h; el.__h = h; } };
 function navHTML() {
-  $('#nav').innerHTML = Object.entries(VIEWS).map(([k, x]) => `<a href="#${k}" class="${k === view ? 'on' : ''}">${ic(x.icon)}${x.label}</a>`).join('');
-  $('#tabbar').innerHTML = TABS.map(k => k === 'more'
+  setH($('#nav'), Object.entries(VIEWS).map(([k, x]) => `<a href="#${k}" class="${k === view ? 'on' : ''}">${ic(x.icon)}${x.label}</a>`).join(''));
+  setH($('#tabbar'), TABS.map(k => k === 'more'
     ? `<a href="#more" aria-label="More" class="${['quests', 'league', 'goals', 'shop', 'money', 'body', 'progress', 'settings', 'more'].includes(view) ? 'on' : ''}">${ic('more')}</a>`
-    : `<a href="#${k}" aria-label="${VIEWS[k].label}" class="${k === view ? 'on' : ''}">${ic(VIEWS[k].icon)}</a>`).join('');
+    : `<a href="#${k}" aria-label="${VIEWS[k].label}" class="${k === view ? 'on' : ''}">${ic(VIEWS[k].icon)}</a>`).join(''));
 }
 function moreHTML() {
   return `<h1 style="margin-bottom:16px">More</h1>${['quests', 'league', 'goals', 'shop', 'money', 'body', 'progress', 'settings'].map(k => `<a href="#${k}" class="habit" style="text-decoration:none"><span class="hi">${ic(VIEWS[k].icon)}</span><span class="nm">${VIEWS[k].label}</span></a>`).join('')}`;
@@ -104,8 +107,8 @@ export function render() {
   cancelAnimationFrame(raf);
   raf = requestAnimationFrame(() => {
     navHTML();
-    $('#topM').innerHTML = topbarHTML();
-    const rail = $('#rail'); if (getComputedStyle(rail).display !== 'none') rail.innerHTML = railHTML();
+    setH($('#topM'), topbarHTML());
+    const rail = $('#rail'); if (getComputedStyle(rail).display !== 'none') setH(rail, railHTML());
     const el = $('#view'), a = document.activeElement;
     if (a && el.contains(a) && a.matches('input:not([type=checkbox]):not([type=file]),select,textarea')) return; // don't wipe what you're typing
     if (view === 'more') { el.innerHTML = moreHTML(); return; }
@@ -140,7 +143,7 @@ async function boot() {
     const map = { local: ['', 'Local only'], 'signed-out': ['bad', 'Not signed in'], idle: ['', 'Sync ready'], syncing: ['busy', 'Syncing…'], synced: ['ok', 'Synced'], offline: ['busy', 'Offline, will sync later'], error: ['bad', 'Sync problem'] }[st.state] || ['', st.state];
     $('#syncSide').innerHTML = `<i class="dot ${map[0]}"></i><span>${esc(map[1])}</span>`;
     $('#syncSide').title = st.msg || '';
-    if (view === 'settings') render();
+    if (view === 'settings') { const l = $('#syncLabel'); if (l && Sync.user()) l.textContent = settings_.syncText(); else if (!l || !Sync.user()) render(); } // just the status line, not the whole screen
   });
   Sync.start();
   addEventListener('hashchange', route);
@@ -160,7 +163,7 @@ function welcomeMoments() {
   if (s.used.includes(y) && g.seenSaved !== y) {
     fx.moment({ kind: 'blue', title: 'Streak saved!', sub: `A streak freeze covered ${fmtD(y)}. Your ${s.s}-day streak lives on.`, art: `<div class="art" style="color:var(--blue)">${ic('snow', 'art')}</div>`, sound: fx.sfx.perfect, then: () => { const gg = G.game(); gg.seenSaved = y; G.saveGame(gg); } });
   }
-  Review.maybeShow();
+  if (!Wrapped.maybeShow()) Review.maybeShow(); // one big recap per open
   const lg = L.settle();
   if (lg.last && !lg.seen) {
     const up = lg.last.to > lg.last.from, down = lg.last.to < lg.last.from;

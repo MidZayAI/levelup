@@ -14,6 +14,7 @@ export const isTracker = h => ['sleep', 'rating', 'mood', 'clean'].includes(h.ki
 export const DEF = {
   habits: [
     { id: 'teeth_am', name: 'Brush teeth (morning)', xp: 5, sched: 'daily', icon: 'star' },
+    { id: 'creatine', name: 'Creatine', xp: 5, sched: 'daily', icon: 'bolt' },
     { id: 'weigh', name: 'Weigh in', xp: 5, sched: 'daily', kind: 'weight', icon: 'scale' },
     { id: 'sciatica', name: 'Sciatica stretches', xp: 15, sched: 'daily', icon: 'bolt' },
     { id: 'groin', name: 'Groin stretches before hoops', xp: 10, sched: 'weekdays', icon: 'bolt' },
@@ -44,7 +45,7 @@ export const DEF = {
   ex: {},
   sound: true,
   dailyGoal: 100,
-  v: 3,
+  v: 4,
   wake: { goal: '09:00' },
   tags: ['Hooped', 'Worked out', 'Went outside', 'Productive', 'Stayed in', 'Gaming', 'Slept badly'],
   reasons: ['I want my energy and focus back', 'I want to feel proud of how I spend my time', 'Real life over a screen'],
@@ -56,6 +57,10 @@ export const DEF = {
   money: false,
   remind: { wake: { on: true, t: '09:00' }, eve: { on: true, t: '20:00' }, risk: { on: true, t: '22:00' } },
   body: { start: null, goal: null, step: 5 },
+  routines: [
+    { id: 'am', name: 'Morning routine', habits: ['teeth_am', 'creatine', 'weigh', 'sciatica'] },
+    { id: 'pm', name: 'Night routine', habits: ['teeth_pm'] },
+  ],
 };
 
 // ---------- config ----------
@@ -67,6 +72,10 @@ export function cfg() {
     out.v = 2;
   }
   if ((c.v || 1) < 3) out.v = 3; // v3 only added new settings, which come from DEF above
+  if ((c.v || 1) < 4) { // v4: creatine habit, added once (a later delete sticks)
+    if (!out.habits.some(h => h.id === 'creatine')) { const i = out.habits.findIndex(h => h.id === 'teeth_am'); out.habits.splice(i >= 0 ? i + 1 : 0, 0, clone(DEF.habits.find(h => h.id === 'creatine'))); }
+    out.v = 4;
+  }
   return out;
 }
 export function saveCfg(c) { S.put('config/main', c); }
@@ -108,8 +117,8 @@ export const need = L => 100 + 50 * (L - 1);   // XP from level L to L+1
 export const isBoss = n => n % 3 === 0;          // levels 3, 6, 9... are boss gates
 export const isChest = n => n % 5 === 0 && !isBoss(n);
 export const bossesNeeded = n => Math.floor(n / 3); // steps needed to reach level n
-export function totalXP() { return sum(Object.values(days()).map(dayXP)); }
-export function levelInfo(c = cfg()) {
+function _totalXP() { return sum(Object.values(days()).map(dayXP)); }
+function _levelInfo(c = cfg()) {
   const tot = totalXP(), steps = stepsDone(c);
   let L = 1, rest = tot;
   while (rest >= need(L) && steps >= bossesNeeded(L + 1)) { rest -= need(L); L++; }
@@ -124,7 +133,7 @@ export function counts(c, s, d) {
   if (!r.length) return dayXP(d) > 0;
   return r.filter(h => d.done[h.id]).length >= Math.ceil(r.length * 0.6);
 }
-export function streakInfo(c = cfg(), g = game()) {
+function _streakInfo(c = cfg(), g = game()) {
   const D = days(), ks = Object.keys(D).sort(), T = today();
   let s = 0, best = 0, fr = 1 + (g.freezeBonus || 0), run = 0, cur = ks[0] || T;
   const used = [], hist = {};
@@ -170,7 +179,7 @@ export function mixTarget(rounds) {
   const t = {}; return sum(rounds.map(r => { const { mv } = roundMove(r); t[mv] = t[mv] ?? shTarget(mv); return r.a * t[mv] / 100; }));
 }
 // All-time stats per move: {mv: {m, a, l:[m,a], r:[m,a], last}}
-export function moveStats(L = shootList()) {
+function _moveStats(L = shootList()) {
   const out = {};
   for (const s of L) for (const r of s.rounds) {
     const { mv, dir } = roundMove(r), o = out[mv] = out[mv] || { m: 0, a: 0, l: [0, 0], r: [0, 0], s: [0, 0], last: null };
@@ -221,7 +230,7 @@ export const MOODS = ['Rough', 'Low', 'Okay', 'Good', 'Great'];
 // Only a slip resets the streak. A day you forgot to log doesn't break it; total and best never go down.
 export const MILESTONES = [1, 3, 7, 14, 30, 60, 90];
 export const isMilestone = n => MILESTONES.includes(n) || (n > 90 && n % 30 === 0);
-export function cleanInfo(upTo = today()) {
+function _cleanInfo(upTo = today()) {
   const D = days(), ks = Object.keys(D).filter(k => k <= upTo && D[k].clean).sort();
   let cur = 0, best = 0, total = 0, slips = 0;
   for (const k of ks) {
@@ -232,7 +241,7 @@ export function cleanInfo(upTo = today()) {
 }
 
 // ---------- coins (spending them never touches XP or level) ----------
-export function coinInfo(g = game()) {
+function _coinInfo(g = game()) {
   const earned = Math.floor(totalXP() / 10) + (g.coinBonus || 0);
   const spent = sum((g.buys || []).map(b => b.price));
   return { earned, spent, bal: earned - spent };
@@ -256,11 +265,19 @@ export { wkStart, uid };
 
 // ---------- body: weight trend, goal, milestones, photo days ----------
 // 7-day trailing average for every weigh-in day, oldest first: [{k, w, y}]
-export function weightAvg(D = days()) {
-  const ws = Object.keys(D).sort().filter(k => D[k] && D[k].weight > 0);
-  return ws.map(k => { const win = ws.filter(t => t <= k && daysBetween(t, k) < 7); return { k, w: D[k].weight, y: Math.round(sum(win.map(t => D[t].weight)) / win.length * 10) / 10 }; });
+// 7-day trailing average for every weigh-in day, oldest first: [{k, w, y}]. One pass, no repeated date parsing.
+function _weightAvg(D) {
+  const ws = Object.keys(D).sort().filter(k => D[k] && D[k].weight > 0), dn = ws.map(k => Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)) / 864e5);
+  const out = []; let lo = 0, tot = 0;
+  for (let i = 0; i < ws.length; i++) {
+    tot += D[ws[i]].weight;
+    while (dn[i] - dn[lo] >= 7) { tot -= D[ws[lo]].weight; lo++; }
+    out.push({ k: ws[i], w: D[ws[i]].weight, y: Math.round(tot / (i - lo + 1) * 10) / 10 });
+  }
+  return out;
 }
-export function bodyInfo(D = days()) {
+export function weightAvg(D) { return D ? _weightAvg(D) : memo('wavg', () => _weightAvg(days())); }
+function _bodyInfo(D) {
   const b = { start: null, goal: null, step: 5, ...(cfg().body || {}) }, a = weightAvg(D);
   const start = +b.start || (a.length ? a[0].w : null), cur = a.length ? a[a.length - 1].y : null, step = Math.max(1, +b.step || 5);
   const down = start && cur ? Math.round((start - cur) * 10) / 10 : 0, goal = +b.goal || null;
@@ -292,3 +309,58 @@ export function nextPhotoDate(T = today()) {
   const p = photos(), last = p.sessions.length ? p.sessions.map(x => x.date).sort().pop() : null;
   if (!last) return T; const n = addD(last, PHOTO_EVERY); return p.snooze && p.snooze > n ? p.snooze : n;
 }
+
+// ---------- cache: heavy numbers are recomputed only when data (or the day) changes ----------
+const cache = new Map(); let cacheVer = -1, cacheDay = '';
+function memo(key, f) {
+  const v = S.version(), d = today();
+  if (v !== cacheVer || d !== cacheDay) { cache.clear(); cacheVer = v; cacheDay = d; }
+  if (!cache.has(key)) cache.set(key, f());
+  return cache.get(key);
+}
+export function totalXP() { return memo('txp', _totalXP); }
+export function levelInfo(c) { return c ? _levelInfo(c) : memo('lv', () => _levelInfo(cfg())); }
+export function streakInfo(c, g) { return c || g ? _streakInfo(c || cfg(), g || game()) : memo('st', () => _streakInfo(cfg(), game())); }
+export function moveStats(L) { return L ? _moveStats(L) : memo('ms', () => _moveStats(shootList())); }
+export function cleanInfo(upTo) { const u = upTo || today(); return memo('cl' + u, () => _cleanInfo(u)); }
+export function coinInfo(g) { return g ? _coinInfo(g) : memo('coin', () => _coinInfo(game())); }
+export function bodyInfo(D) { return D ? _bodyInfo(D) : memo('body', () => _bodyInfo(undefined)); }
+
+// ---------- never miss twice ----------
+// True when a daily/weekday habit was missed on its last scheduled day, but done on the scheduled day before that.
+export function schedOn(h, s) { return h.sched === 'daily' || (h.sched === 'weekdays' && isWk(s)); }
+function prevSched(h, s) { let k = addD(s, -1); for (let i = 0; i < 7 && !schedOn(h, k); i++) k = addD(k, -1); return k; }
+export function bounceFor(h, T = today()) {
+  if (!h || !['daily', 'weekdays'].includes(h.sched) || isTracker(h)) return false;
+  const y = prevSched(h, T), y2 = prevSched(h, y), dy = S.get('days/' + y), d2 = S.get('days/' + y2);
+  return !(dy && dy.done && dy.done[h.id]) && !!(d2 && d2.done && d2.done[h.id]);
+}
+
+// ---------- habit history: grid, streaks, strength ----------
+// Days from `from` to `to`: [{k, sched, done}]. Weekly/counter/bonus habits have no fixed days (sched false).
+export function habitHistory(h, from, to) {
+  const out = []; for (let k = from; k <= to; k = addD(k, 1)) { const d = S.get('days/' + k), done = !!(d && d.done && (d.done[h.id] || (d.cnt || {})[h.id])); out.push({ k, sched: schedOn(h, k), done }); }
+  return out;
+}
+export function habitStats(h, T = today()) {
+  return memo('hs:' + h.id + ':' + T, () => {
+    const keys = Object.keys(days()).sort(), first = keys[0] || T, hist = habitHistory(h, first < addD(T, -400) ? addD(T, -400) : first, T);
+    const total = hist.filter(x => x.done).length;
+    if (!['daily', 'weekdays'].includes(h.sched)) {
+      // weekly-style: strength from weekly completion vs target
+      const per = h.per || 1, wk = {}; hist.forEach(x => { const w = wkStart(x.k); wk[w] = (wk[w] || 0) + (x.done ? 1 : 0); });
+      let s = 0; Object.keys(wk).sort().forEach(w => { if (w < wkStart(T) || wk[w] >= per) s += (Math.min(1, wk[w] / per) - s) / 4; });
+      return { total, strength: h.sched === 'weekly' ? Math.round(s * 100) : null, cur: null, best: null };
+    }
+    let s = 0, cur = 0, best = 0, run = 0;
+    for (const x of hist) {
+      if (!x.sched) continue;
+      if (x.k === T && !x.done) continue; // today isn't over
+      s += ((x.done ? 1 : 0) - s) / 14;
+      run = x.done ? run + 1 : 0; best = Math.max(best, run);
+    }
+    cur = run;
+    return { total, strength: Math.round(s * 100), cur, best };
+  });
+}
+export const strengthLabel = n => n == null ? '' : n >= 80 ? 'Locked in' : n >= 50 ? 'Solid' : n >= 20 ? 'Building' : 'Just starting';

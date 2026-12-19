@@ -1,9 +1,24 @@
 import * as G from '../game.js';
-import { esc, ic, FLAME, fmtD, addD, pd, ds, isWk, daysBetween, $ } from '../util.js';
+import { esc, ic, FLAME, fmtD, addD, pd, ds, isWk, daysBetween, wkStart, $ } from '../util.js';
 import { chart } from './chart.js';
+import * as W from './wrapped.js';
+
+let hsel = null;
+function habitsCard(ctx) {
+  const c = ctx.c, T = ctx.T, hs = c.habits.filter(h => !G.isTracker(h));
+  if (!hs.length) return '';
+  if (!hs.some(h => h.id === hsel)) hsel = hs[0].id;
+  const h = hs.find(x => x.id === hsel), st = G.habitStats(h, T), start = addD(wkStart(T), -25 * 7), hist = G.habitHistory(h, start, addD(wkStart(T), 6));
+  const cells = hist.map(x => `<i class="${x.k > T ? 'fut' : x.done ? 'on' : x.sched ? 'miss' : ''}" title="${x.k}${x.done ? ' ✓' : ''}"></i>`).join('');
+  return `<div class="card" style="margin-top:16px"><h3 style="margin-bottom:10px">Habits</h3>
+    <div class="moves sm">${hs.map(x => `<button class="mvc${x.id === hsel ? ' on' : ''}" data-a="hbSel" data-id="${esc(x.id)}">${esc(x.name)}</button>`).join('')}</div>
+    <div class="hstats">${st.strength != null ? `<div><b>${st.strength}%</b><span>strength · ${G.strengthLabel(st.strength)}</span></div>` : ''}${st.cur != null ? `<div><b>${st.cur}</b><span>current streak</span></div><div><b>${st.best}</b><span>best streak</span></div>` : ''}<div><b>${st.total}</b><span>total check-offs</span></div></div>
+    <div class="hgrid">${cells}</div>
+    <p class="mut small" style="margin-top:8px">Last 26 weeks, Monday at the top. Strength is forgiving: one missed day only dips it a little, and steady weeks build it up.</p></div>`;
+}
 
 export function render(el, ctx) {
-  const c = ctx.c, T = ctx.T, D = G.days(), s = G.streakInfo(c), lv = G.levelInfo(c);
+  const c = ctx.c, T = ctx.T, D = G.days(), s = G.streakInfo(), lv = G.levelInfo();
   const perfects = Object.values(D).filter(d => d.perfect > 0).length;
   const wa = G.weightAvg(D).slice(-90), ws = wa.map(x => x.k), body = G.bodyInfo(D);
   const avg = wa.map(x => ({ x: fmtD(x.k), y: x.y }));
@@ -14,7 +29,8 @@ export function render(el, ctx) {
   const slAvg = sl.length ? Math.round(sl.slice(-7).reduce((a, k) => a + D[k].sleep, 0) / Math.min(7, sl.length) * 10) / 10 : null;
   const tagIns = tagInsights(D), hours = urgeHours(D), wk = Object.keys(D).sort().filter(k => D[k].wake).slice(-30), wakeGoal = c.wake?.goal || '09:00';
   const mood = moodInsight(D), hc = h => c.habits.some(x => x.id === h), ci = G.cleanInfo(T), cName = G.hab(c, 'clean')?.name || 'Clean streak';
-  el.innerHTML = `<h1 style="margin-bottom:16px">Progress</h1>
+  const wym = W.prevMonth(ctx.T), hasW = Object.keys(D).some(k => k.startsWith(wym));
+  el.innerHTML = `<div class="row" style="margin-bottom:16px;gap:10px;flex-wrap:wrap"><h1 class="sp">Progress</h1>${hasW ? `<button class="btn sm gold" data-a="wrapOpen" data-ym="${wym}">${ic('star')} ${pd(wym + '-01').toLocaleDateString(undefined, { month: 'long' })} Wrapped</button>` : ''}</div>
   <div class="stats">
     <div class="stat">${FLAME()}<div><b>${s.s}</b><span>day streak</span></div></div>
     <div class="stat" style="color:var(--gold-d)">${ic('star')}<div><b>${s.best}</b><span>best streak</span></div></div>
@@ -46,6 +62,7 @@ export function render(el, ctx) {
     ${hours.total >= 3 ? `<h3 style="margin-top:18px">When urges hit</h3><div class="hours">${hours.b.map((n, i) => `<div><i style="height:${n / hours.max * 100}%" class="${n === hours.max ? 'hot' : ''}"></i><span>${['12a', '3a', '6a', '9a', '12p', '3p', '6p', '9p'][i]}</span></div>`).join('')}</div>
       <p class="small" style="margin-top:8px;font-weight:800;color:var(--head)">Riskiest time: ${hours.label}. Plan something for that window.</p>` : '<p class="mut small" style="margin-top:6px">Use "Having an urge?" and you will see which hours are riskiest.</p>'}</div>` : ''}
   ${wk.length ? `<div class="card" style="margin-top:16px"><div class="row"><h3 class="sp">Wake-up time</h3><span class="small mut">Goal ${G.fmtTime(wakeGoal)}</span></div><svg class="ch" id="wkChart"></svg><p class="mut small">Lower is earlier. A steady wake time is the strongest fix for oversleeping.</p></div>` : ''}
+  ${habitsCard(ctx)}
   <div class="card" style="margin-top:16px"><div class="row"><h3 class="sp">Weight</h3><span class="small mut">${ws.length ? `Latest ${D[ws[ws.length - 1]].weight} · 7-day avg ${avg[avg.length - 1].y}` : ''}</span></div>
     ${body.start && ws.length ? `<div class="wgoal"><span><b>${body.down > 0 ? body.down : 0} lbs</b> down</span>${body.goal ? `<span><b>${body.toGo}</b> to go</span>` : `<a href="#settings">Set a goal weight</a>`}<span><b>${Math.floor(Math.max(0, body.down) / body.step)}</b> milestones</span></div>${body.pct != null ? `<div class="pbar sm" style="margin:6px 0 4px"><i style="width:${body.pct}%;background:var(--good)"></i></div>` : ''}` : ''}
     <svg class="ch" id="wtChart"></svg><p class="mut small">Dots are daily weigh-ins; the line is your 7-day average. Watch the line, since daily numbers jump around.${body.goal ? ' Dashed line is your goal.' : ''}</p></div>
@@ -82,3 +99,8 @@ function urgeHours(D) {
   const max = Math.max(1, ...b), i = b.indexOf(Math.max(...b)), f = h => `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`;
   return { b, max, total: b.reduce((a, n) => a + n, 0), label: `${f(i * 3)} to ${f((i * 3 + 3) % 24)}` };
 }
+
+export const actions = {
+  hbSel(b, ctx) { hsel = b.dataset.id; ctx.rerender(); },
+  wrapOpen(b) { W.show(b.dataset.ym); },
+};
