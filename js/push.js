@@ -89,7 +89,7 @@ export async function checkup(onStep) {
   if (!add('Phone saved to your account', mine, (mine ? 'Yes' : 'No') + fixMsg + ` · ${saved.length} device${saved.length === 1 ? '' : 's'} on your account`, 'Tap "Re-connect this phone". If it keeps failing, send Claude a screenshot.')) return steps;
   try {
     const j = await test(), me = (j.results || []).find(x => x.endpoint === sub.endpoint) || (j.results || [])[0];
-    add('Server sent a test', !!(me && me.ok), me ? (me.ok ? 'Delivered to the push service. It should pop up in a few seconds.' : `Rejected (${me.status || '?'}): ${me.msg || ''}`) : `Sent ${j.sent || 0}`,
+    add('Server sent a test', me ? !!me.ok : (j.sent || 0) > 0, me ? (me.ok ? 'Delivered to the push service. It should pop up in a few seconds.' : `Rejected (${me.status || '?'}): ${me.msg || ''}`) : `Sent ${j.sent || 0}`,
       me && !me.ok && (me.status === 404 || me.status === 410) ? 'This subscription expired. Tap "Re-connect this phone".' : 'If the local test popped up but this one never does, Chrome may be killed in the background: set Battery → Chrome → Unrestricted.');
   } catch (e) { add('Server sent a test', false, e.message, 'The reminder service may be down. Send Claude a screenshot.'); }
   return steps;
