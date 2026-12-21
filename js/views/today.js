@@ -6,6 +6,7 @@ import * as S from '../store.js';
 import { chestMoment } from './path.js';
 import * as Urge from '../urge.js';
 import * as Rt from '../routine.js';
+import * as Sick from '../sick.js';
 
 export function goalQuest(c, T) {
   const ws = wkStart(T), doneWk = G.allSteps(c).filter(x => x.done && x.done >= ws).length;
@@ -85,7 +86,7 @@ function habitRow(h, d, r) {
       <div class="cnt"><button class="btn sm" data-a="cnt" data-id="${esc(h.id)}" data-n="-1" aria-label="Minus one">${ic('minus')}</button><b>${n}</b><button class="btn sm pri" data-a="cnt" data-id="${esc(h.id)}" data-n="1" aria-label="Plus one">${ic('plus')}</button></div></div>`;
   }
   if (h.kind === 'weight') {
-    return `<div class="habit${done ? ' done' : ''}" data-id="${esc(h.id)}"><span class="hi">${icon}</span><span class="nm">${esc(h.name)}${isReq ? '' : ''}<small>${done ? 'Logged ' + d.weight + ' lbs' + trend() : h.xp + ' XP'}</small></span>
+    return `<div class="habit${done ? ' done' : ''}" data-id="${esc(h.id)}"><span class="hi">${icon}</span><span class="nm">${esc(h.name)}${isReq ? '' : ''}<small>${done ? 'Logged ' + d.weight + ' lbs' + trend(d._T) : h.xp + ' XP'}</small></span>
       <input id="wIn" type="number" step="0.1" inputmode="decimal" placeholder="lbs" aria-label="Weight in pounds" value="${d.weight ?? ''}"><button class="btn sm ${done ? '' : 'pri'}" data-a="wlog">${done ? 'Update' : 'Log'}</button></div>`;
   }
   const extra = h.sched === 'weekly' ? ` · ${G.weekCount(h.id, wkStart(d._T))}/${h.per || 2} this week` : '';
@@ -95,12 +96,30 @@ function habitRow(h, d, r) {
     <span class="xp">${done ? '+' : ''}${xp} XP</span></div>`;
 }
 
-function trend() { const b = G.bodyInfo(); return b.n >= 3 && b.start ? (b.down > 0 ? ` · Trend: down ${b.down}` : ' · Trend: holding steady') : ''; }
+function trend(T) { if (G.weightHeld(T)) return ' · Kept out of your trend while your body recovers'; const b = G.bodyInfo(); return b.n >= 3 && b.start ? (b.down > 0 ? ` · Trend: down ${b.down}` : ' · Trend: holding steady') : ''; }
 function routineCards(c, d) {
   const late = new Date().getHours() >= 15, rs = (c.routines || []).filter(r => Rt.routineHabits(r, c).length).sort((a, b) => (late ? (a.id === 'pm' ? -1 : 1) : (a.id === 'am' ? -1 : 1)));
   if (!rs.length) return '';
   return `<div class="rts">${rs.map(r => { const [n, of] = Rt.routineDone(r, d, c), all = n === of;
     return `<button class="rtc${all ? ' done' : ''}" data-a="rtOpen" data-id="${esc(r.id)}"><span class="hi">${ic(all ? 'check' : r.id === 'pm' ? 'moon' : 'sun')}</span><span class="sp"><b>${esc(r.name)}</b><small>${all ? (d.done['routine:' + r.id] ? 'Done · +10 XP bonus' : 'All done') : `${n} of ${of} · Start`}</small></span><span class="pring" style="--p:${of ? n / of * 100 : 0}"></span></button>`; }).join('')}</div>`;
+}
+// ---------- sick days ----------
+let sickAll = false; // on a sick day: show the normal habit list anyway
+function sickCard(ep, d, T) {
+  const n = daysBetween(ep.from, T) + 1, open = !ep.to;
+  return `<div class="trk sickc"><div class="row"><span class="hi">${ic('sick')}</span><div class="sp"><b>${open ? `Sick day${n > 1 ? ' ' + n : ''}` : 'On the mend'}</b><small>${esc(G.sickText(ep))}${ep.note ? ' · ' + esc(ep.note) : ''}</small></div></div>
+    <p class="small" style="margin:10px 0 12px">${open ? 'Your streak is paused. The only job today is getting better.' : 'Rest tonight. Tomorrow is an easy day to ease back in.'}</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap">${open ? '<button class="btn pri sp" data-a="sickBetter">Feeling better</button>' : ''}<button class="btn${open ? '' : ' sp'}" data-a="sickEdit" data-id="${esc(ep.id)}">Edit</button></div></div>
+  <div class="lbl">Recovery</div>${G.RECOVER.map(r => { const on = !!d.done[r.id]; return `<div class="habit${on ? ' done' : ''}" data-a="rcTog" data-id="${r.id}" role="button" tabindex="0" aria-pressed="${on}"><span class="hi">${ic(on ? 'check' : r.icon)}</span><span class="nm">${r.name}<small>${on ? 'Done' : r.sub}</small></span><span class="xp">+${on ? d.done[r.id] : 10} XP</span></div>`; }).join('')}`;
+}
+function sickExtras(c, d, T) {
+  if (G.sickOn(T)) return '';
+  const last = G.sickEps().filter(e => e.to).pop(), drop = G.bigDrop(T);
+  if (G.easeDay(T)) return `<div class="trk sickc"><div class="row"><span class="hi">${ic('sun')}</span><div class="sp"><b>Welcome back</b><small>Easy day: ${Math.ceil(G.req(c, T).length * 0.3)} check-offs keep your streak. Skip hard workouts until you're eating and drinking normally.</small></div></div>
+    <button class="lnk" data-a="sickEdit" data-id="${esc(last.id)}" style="margin-top:10px">Still sick? Edit</button></div>`;
+  if (drop) return `<div class="trk sickc"><div class="row"><span class="hi">${ic('scale')}</span><div class="sp"><b>Down ${drop.lbs} lbs since ${drop.since === addD(T, -1) ? 'yesterday' : pd(drop.since).toLocaleDateString(undefined, { weekday: 'long' })}</b><small>A drop that fast is mostly water. Were you sick? Logging it keeps it out of your trend.</small></div></div>
+    <div class="row" style="gap:8px;margin-top:12px"><button class="btn blue sp" data-a="sickLog" data-from="${drop.since}">I was sick</button><button class="btn" data-a="dropNo">No</button></div></div>`;
+  return '';
 }
 function photoCard(T) {
   const due = G.photoDue(T); if (!due) return '';
@@ -120,7 +139,8 @@ export function render(el, ctx) {
   const eve = ['Evening check-in', tr(['rating', 'mood', 'clean'])];
   const groups = [...(evening ? [eve] : []), ['Morning', tr(['sleep']), 'wake'], ['Every day', h => h.sched === 'daily' && !G.isTracker(h)], [isWk(T) ? 'Weekdays' : 'Weekdays (optional today)', h => h.sched === 'weekdays'], ['This week', h => h.sched === 'weekly'], ['Count them', h => h.sched === 'counter'], ['Bonus (optional)', h => h.sched === 'bonus'], ...(evening ? [] : [eve])];
   const n = r.filter(h => d.done[h.id]).length;
-  const qs = Q.questsFor(T);
+  const qs = Q.questsFor(T), ep = G.sickOn(T), rest = ep && !sickAll;
+  if (rest) groups.splice(0, groups.length, ['If you feel up to it', h => h.kind === 'weight' || h.kind === 'mood' || h.kind === 'clean' || h.kind === 'sleep']);
   el.innerHTML = `
   ${boostLeft ? `<div class="boostbar">${ic('bolt')} Double XP active · ${Math.ceil(boostLeft / 60000)} min left</div>` : ''}
   <section class="hero">
@@ -132,15 +152,18 @@ export function render(el, ctx) {
       <p class="sub">${lv.gated ? `Boss ahead! Finish a life-goal step to reach level ${lv.L + 1}.${lv.banked ? ` ${lv.banked} XP banked.` : ''}` : `${lv.rest} / ${lv.need} XP to level ${lv.L + 1}`}${todayXP >= goal ? ' · Daily goal hit!' : ''}</p>
     </div>
   </section>
-  ${routineCards(c, d)}
-  ${photoCard(T)}
-  ${goalQuest(c, T)}
+  ${ep ? sickCard(ep, d, T) : sickExtras(c, d, T)}
+  ${rest ? '' : `${routineCards(c, d)}
+  ${ep ? '' : photoCard(T)}
+  ${goalQuest(c, T)}`}
   ${groups.map(([t, f, w]) => { const hs = c.habits.filter(f); return hs.length || w ? `<div class="lbl">${t}</div>${w ? wakeCard(c, d, T) : ''}${hs.map(h => habitRow(h, d, r)).join('')}` : ''; }).join('')}
-  <div class="card perfect" style="margin-top:22px"><div class="row"><h3 class="sp" style="margin:0">${d.perfect ? `Perfect Day! +${d.perfect} XP` : `Perfect Day · ${n} of ${r.length}`}</h3>${ic('star')}</div>
+  ${ep ? `<p style="margin-top:16px"><button class="lnk" data-a="sickAll">${rest ? 'Show my normal habits' : 'Hide my normal habits'}</button></p>` : ''}
+  ${rest ? '' : `<div class="card perfect" style="margin-top:22px"><div class="row"><h3 class="sp" style="margin:0">${d.perfect ? `Perfect Day! +${d.perfect} XP` : `Perfect Day · ${n} of ${r.length}`}</h3>${ic('star')}</div>
     <p class="mut small" style="margin-top:4px">${d.perfect ? 'Every daily habit done. Bonus earned.' : 'Finish every daily habit for a +50% XP bonus.'}</p>
     <div class="pips">${r.map(h => `<i class="${d.done[h.id] ? 'on' : ''}" title="${esc(h.name)}"></i>`).join('')}</div></div>
   <div class="card" style="margin-top:16px"><div class="row"><h3 class="sp" style="margin:0">Daily quests</h3><a href="#quests" style="color:var(--blue);font-weight:800">Open</a></div>
-    ${qs.map(q => { const p = Math.min(Q.progress(q, T), q.target), ok = p >= q.target; return `<div class="quest"><div class="qt"><b>${esc(q.label)}</b><div class="pbar sm gold"><i style="width:${p / q.target * 100}%"></i></div></div>${q.claimed ? `<span class="mut small">${esc(Q.rewardText(q.claimed))}</span>` : `<span class="${ok ? 'ready' : ''}" style="display:contents">${CHEST(false, ok ? 'ready' : '')}</span>`}</div>`; }).join('')}</div>
+    ${qs.map(q => { const p = Math.min(Q.progress(q, T), q.target), ok = p >= q.target; return `<div class="quest"><div class="qt"><b>${esc(q.label)}</b><div class="pbar sm gold"><i style="width:${p / q.target * 100}%"></i></div></div>${q.claimed ? `<span class="mut small">${esc(Q.rewardText(q.claimed))}</span>` : `<span class="${ok ? 'ready' : ''}" style="display:contents">${CHEST(false, ok ? 'ready' : '')}</span>`}</div>`; }).join('')}</div>`}
+  ${ep ? '' : '<p style="margin-top:16px"><button class="lnk" data-a="sickLog">Feeling sick? Log it</button></p>'}
   <p style="margin-top:16px"><a href="#settings" style="color:var(--blue);font-weight:800">Edit habits</a></p>`;
 }
 
@@ -187,6 +210,17 @@ export function milestoneCheck(ctx) {
     }
 }
 Object.assign(actions, {
+  sickLog(b, ctx) { Sick.open(b.dataset.from ? { from: b.dataset.from, to: ctx.T } : null); },
+  sickEdit(b) { const ep = G.sickEps().find(x => x.id === b.dataset.id); if (ep) Sick.open(ep); },
+  sickBetter() { sickAll = false; Sick.better(); },
+  sickAll(b, ctx) { sickAll = !sickAll; ctx.rerender(); },
+  dropNo(b, ctx) { const d = G.day(ctx.T); d.wAsk = 1; G.saveDay(ctx.T, d); fx.toast('Got it. Your 7-day average smooths it out.'); },
+  rcTog(b, ctx) {
+    const T = ctx.T, d = G.day(T), id = b.dataset.id;
+    if (d.done[id]) { delete d.done[id]; G.saveDay(T, d); fx.sfx.undo(); return; }
+    const x = Math.round(10 * G.mult()); fx.floatXP(b, `+${x} XP`); fx.sfx.check();
+    ctx.act(() => { d.done[id] = x; G.saveDay(T, d); });
+  },
   rtOpen(b, ctx) { const r = (ctx.c.routines || []).find(x => x.id === b.dataset.id); if (r) Rt.open(r, ctx); },
   photoGo(b, ctx) { ctx.go('body'); },
   photoSnooze(b, ctx) { const p = G.photos(); p.snooze = addD(ctx.T, 1); S.put('photos/main', p); fx.toast('Tomorrow it is.'); ctx.rerender(); },
@@ -293,5 +327,5 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.id === 'wIn') document.querySelector('[data-a=wlog]')?.click();
-  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.habit[data-a=tog]')) { e.preventDefault(); e.target.click(); }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.habit[data-a=tog],.habit[data-a=rcTog]')) { e.preventDefault(); e.target.click(); }
 });

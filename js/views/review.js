@@ -13,6 +13,7 @@ export function weekStats(ws, c = G.cfg()) {
     perfect: ds.filter(d => d.perfect).length, top: counts[0] && counts[0][1] ? counts[0][0].name : '',
     clean: ds.filter(d => d.clean === 'y').length, urges: ds.reduce((a, d) => a + ((d.cnt || {}).urge || 0), 0),
     sleep: sl.length ? Math.round(sl.reduce((a, b) => a + b, 0) / sl.length * 10) / 10 : null,
+    sick: ks.filter(k => k <= today() && G.sickOn(k)).length,
     wake: wk.length ? G.fmtTime(G.fromMin(Math.round(wk.reduce((a, w) => a + G.toMin(w), 0) / wk.length))) : null,
   };
 }
@@ -29,6 +30,7 @@ export function maybeShow() {
     s.best && `Best day: <b>${esc(s.best)}</b> (${s.bestXP} XP)`,
     s.top && `Most consistent: <b>${esc(s.top)}</b>`,
     s.clean && `<b>${s.clean}</b> clean day${s.clean > 1 ? 's' : ''}${s.urges ? `, ${s.urges} urge${s.urges > 1 ? 's' : ''} beaten` : ''}`,
+    s.sick && `<b>${s.sick}</b> sick day${s.sick > 1 ? 's' : ''}. Resting was the right call.`,
     s.sleep && `Average sleep: <b>${s.sleep} h</b>`,
     s.wake && `Average wake-up: <b>${s.wake}</b>`,
   ].filter(Boolean);

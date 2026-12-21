@@ -48,7 +48,7 @@ export function settle() {
   while (w < cur && guard++ < 60) {
     const rows = table(w, L.tier), rank = rankOf(rows), from = L.tier;
     if (rank <= 3 && L.tier < TIERS.length - 1) L.tier++;
-    else if (rank >= 8 && L.tier > 0) L.tier--;
+    else if (rank >= 8 && L.tier > 0 && !G.sickCount(w, addD(w, 6))) L.tier--; // no dropping a league for being sick
     L.last = { week: w, rank, from, to: L.tier, xp: G.weekXP(w) }; L.seen = false;
     w = addD(w, 7); changed = true;
   }

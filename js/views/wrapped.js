@@ -11,10 +11,10 @@ export function monthStats(ym) {
   const s = { ym, xp: ds.reduce((a, d) => a + G.dayXP(d), 0), active: ks.filter(k => G.dayXP(D[k]) > 0).length, perfect: ds.filter(d => d.perfect > 0).length };
   // best streak run inside the month (freezes keep it alive, like the real streak)
   const hist = G.streakInfo().hist; let run = 0; s.bestRun = 0;
-  for (let k = ym + '-01'; k.startsWith(ym); k = addD(k, 1)) { run = hist[k] === 'on' || hist[k] === 'frz' ? run + 1 : 0; s.bestRun = Math.max(s.bestRun, run); }
+  for (let k = ym + '-01'; k.startsWith(ym); k = addD(k, 1)) { run = hist[k] === 'on' || hist[k] === 'frz' ? run + 1 : hist[k] === 'sick' ? run : 0; s.bestRun = Math.max(s.bestRun, run); }
   // habits: top and weakest
   const hab = c.habits.filter(h => !G.isTracker(h)), rate = hab.map(h => {
-    let sched = 0, done = 0; for (let k = ym + '-01'; k.startsWith(ym) && k <= today(); k = addD(k, 1)) { const d = D[k], dn = !!(d && d.done[h.id]); if (G.schedOn(h, k)) sched++; if (dn) done++; }
+    let sched = 0, done = 0; for (let k = ym + '-01'; k.startsWith(ym) && k <= today(); k = addD(k, 1)) { const d = D[k], dn = !!(d && d.done[h.id]); if (G.schedOn(h, k) && (dn || !G.sickOn(k))) sched++; if (dn) done++; }
     return { h, sched, done, r: sched ? done / sched : null };
   });
   const top = rate.slice().sort((a, b) => b.done - a.done)[0]; s.top = top && top.done ? top : null;
@@ -33,7 +33,7 @@ export function monthStats(ym) {
     s.shots.imp = imp;
   }
   // body
-  const wa = G.weightAvg().filter(x => x.k.startsWith(ym)); if (wa.length >= 3) s.lbs = Math.round((wa[0].y - wa[wa.length - 1].y) * 10) / 10;
+  const wa = G.weightAvg().filter(x => !x.held && x.k.startsWith(ym)); if (wa.length >= 3) s.lbs = Math.round((wa[0].y - wa[wa.length - 1].y) * 10) / 10;
   s.photos = G.photos().sessions.filter(x => x.date.startsWith(ym)).length;
   s.clean = ds.filter(d => d.clean === 'y').length;
   const sl = ds.filter(d => d.sleep).map(d => d.sleep); if (sl.length) s.sleep = Math.round(sl.reduce((a, b) => a + b, 0) / sl.length * 10) / 10;

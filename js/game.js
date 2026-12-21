@@ -131,7 +131,7 @@ export function counts(c, s, d) {
   if (!d) return false;
   const r = req(c, s);
   if (!r.length) return dayXP(d) > 0;
-  return r.filter(h => d.done[h.id]).length >= Math.ceil(r.length * 0.6);
+  return r.filter(h => d.done[h.id]).length >= Math.ceil(r.length * (easeDay(s) ? 0.3 : 0.6)); // first day back from being sick asks for half
 }
 function _streakInfo(c = cfg(), g = game()) {
   const D = days(), ks = Object.keys(D).sort(), T = today();
@@ -139,13 +139,14 @@ function _streakInfo(c = cfg(), g = game()) {
   const used = [], hist = {};
   while (cur < T) {
     if (counts(c, cur, D[cur])) { s++; run++; hist[cur] = 'on'; if (run % 7 === 0 && fr < 5) fr++; }
+    else if (sickOn(cur)) hist[cur] = 'sick'; // paused: no gain, no loss, no freeze used
     else if (fr > 0 && s > 0) { fr--; used.push(cur); hist[cur] = 'frz'; }
     else { s = 0; run = 0; hist[cur] = 'off'; }
     best = Math.max(best, s);
     cur = addD(cur, 1);
   }
   const todayOk = counts(c, T, D[T]);
-  if (todayOk) { s++; hist[T] = 'on'; }
+  if (todayOk) { s++; hist[T] = 'on'; } else if (sickOn(T)) hist[T] = 'sick';
   best = Math.max(best, s);
   return { s, best, fr, todayOk, used, hist };
 }
@@ -264,21 +265,25 @@ export { wkStart, uid };
 
 
 // ---------- body: weight trend, goal, milestones, photo days ----------
-// 7-day trailing average for every weigh-in day, oldest first: [{k, w, y}]
-// 7-day trailing average for every weigh-in day, oldest first: [{k, w, y}]. One pass, no repeated date parsing.
+// 7-day trailing average for every weigh-in day, oldest first: [{k, w, y, held}]. One pass, no repeated date parsing.
+// Weigh-ins while sick or just after (held) are mostly water, so they stay out of the average; y carries the last real one.
 function _weightAvg(D) {
   const ws = Object.keys(D).sort().filter(k => D[k] && D[k].weight > 0), dn = ws.map(k => Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10)) / 864e5);
-  const out = []; let lo = 0, tot = 0;
+  const out = [], q = []; let tot = 0, y = null; // q: [day number, weight] inside the window
   for (let i = 0; i < ws.length; i++) {
-    tot += D[ws[i]].weight;
-    while (dn[i] - dn[lo] >= 7) { tot -= D[ws[lo]].weight; lo++; }
-    out.push({ k: ws[i], w: D[ws[i]].weight, y: Math.round(tot / (i - lo + 1) * 10) / 10 });
+    const w = D[ws[i]].weight, held = weightHeld(ws[i]);
+    if (!held) {
+      q.push([dn[i], w]); tot += w;
+      while (dn[i] - q[0][0] >= 7) tot -= q.shift()[1];
+      y = Math.round(tot / q.length * 10) / 10;
+    }
+    out.push({ k: ws[i], w, y, held });
   }
   return out;
 }
 export function weightAvg(D) { return D ? _weightAvg(D) : memo('wavg', () => _weightAvg(days())); }
 function _bodyInfo(D) {
-  const b = { start: null, goal: null, step: 5, ...(cfg().body || {}) }, a = weightAvg(D);
+  const b = { start: null, goal: null, step: 5, ...(cfg().body || {}) }, a = weightAvg(D).filter(x => !x.held);
   const start = +b.start || (a.length ? a[0].w : null), cur = a.length ? a[a.length - 1].y : null, step = Math.max(1, +b.step || 5);
   const down = start && cur ? Math.round((start - cur) * 10) / 10 : 0, goal = +b.goal || null;
   const pct = goal && start && start > goal ? Math.max(0, Math.min(100, (start - cur) / (start - goal) * 100)) : null;
@@ -300,7 +305,7 @@ export const PHOTO_EVERY = 14;
 export function photoDue(T = today()) {
   const p = photos();
   if (p.snooze && T < p.snooze) return null;
-  if (p.milestone) return { why: '5lb', lb: p.milestone };
+  if (p.milestone && bodyInfo().down >= p.milestone - 1) return { why: '5lb', lb: p.milestone };
   const last = p.sessions.length ? p.sessions.map(x => x.date).sort().pop() : null;
   if (!last) return { why: 'first' };
   return daysBetween(last, T) >= PHOTO_EVERY ? { why: '2wk' } : null;
@@ -329,7 +334,7 @@ export function bodyInfo(D) { return D ? _bodyInfo(D) : memo('body', () => _body
 // ---------- never miss twice ----------
 // True when a daily/weekday habit was missed on its last scheduled day, but done on the scheduled day before that.
 export function schedOn(h, s) { return h.sched === 'daily' || (h.sched === 'weekdays' && isWk(s)); }
-function prevSched(h, s) { let k = addD(s, -1); for (let i = 0; i < 7 && !schedOn(h, k); i++) k = addD(k, -1); return k; }
+function prevSched(h, s) { let k = addD(s, -1); for (let i = 0; i < 60 && (!schedOn(h, k) || sickOn(k)); i++) k = addD(k, -1); return k; }
 export function bounceFor(h, T = today()) {
   if (!h || !['daily', 'weekdays'].includes(h.sched) || isTracker(h)) return false;
   const y = prevSched(h, T), y2 = prevSched(h, y), dy = S.get('days/' + y), d2 = S.get('days/' + y2);
@@ -339,7 +344,7 @@ export function bounceFor(h, T = today()) {
 // ---------- habit history: grid, streaks, strength ----------
 // Days from `from` to `to`: [{k, sched, done}]. Weekly/counter/bonus habits have no fixed days (sched false).
 export function habitHistory(h, from, to) {
-  const out = []; for (let k = from; k <= to; k = addD(k, 1)) { const d = S.get('days/' + k), done = !!(d && d.done && (d.done[h.id] || (d.cnt || {})[h.id])); out.push({ k, sched: schedOn(h, k), done }); }
+  const out = []; for (let k = from; k <= to; k = addD(k, 1)) { const d = S.get('days/' + k), done = !!(d && d.done && (d.done[h.id] || (d.cnt || {})[h.id])); const sick = !!sickOn(k); out.push({ k, sched: schedOn(h, k) && (done || !sick), done, sick }); }
   return out;
 }
 export function habitStats(h, T = today()) {
@@ -348,8 +353,8 @@ export function habitStats(h, T = today()) {
     const total = hist.filter(x => x.done).length;
     if (!['daily', 'weekdays'].includes(h.sched)) {
       // weekly-style: strength from weekly completion vs target
-      const per = h.per || 1, wk = {}; hist.forEach(x => { const w = wkStart(x.k); wk[w] = (wk[w] || 0) + (x.done ? 1 : 0); });
-      let s = 0; Object.keys(wk).sort().forEach(w => { if (w < wkStart(T) || wk[w] >= per) s += (Math.min(1, wk[w] / per) - s) / 4; });
+      const per = h.per || 1, wk = {}, ill = {}; hist.forEach(x => { const w = wkStart(x.k); if (x.sick) ill[w] = 1; wk[w] = (wk[w] || 0) + (x.done ? 1 : 0); });
+      let s = 0; Object.keys(wk).sort().forEach(w => { if (wk[w] >= per || (w < wkStart(T) && !ill[w])) s += (Math.min(1, wk[w] / per) - s) / 4; });
       return { total, strength: h.sched === 'weekly' ? Math.round(s * 100) : null, cur: null, best: null };
     }
     let s = 0, cur = 0, best = 0, run = 0;
@@ -364,3 +369,37 @@ export function habitStats(h, T = today()) {
   });
 }
 export const strengthLabel = n => n == null ? '' : n >= 80 ? 'Locked in' : n >= 50 ? 'Solid' : n >= 20 ? 'Building' : 'Just starting';
+
+// ---------- sick days ----------
+// One doc: sick/main {eps: [{id, from, to (null = still sick), sy: [symptoms], note}]}
+export const SYMPTOMS = ['Vomiting', 'Diarrhea', 'Nausea', 'Fever', 'Cold', 'Cough', 'Sore throat', 'Headache', 'Body aches', 'Exhausted'];
+export const RECOVER = [
+  { id: 'rc_fluids', name: 'Drink fluids', sub: 'Small sips, often. Electrolytes help.', icon: 'drop' },
+  { id: 'rc_rest', name: 'Rest', sub: 'Naps count. This is the workout today.', icon: 'moon' },
+  { id: 'rc_food', name: 'Eat something, if you can', sub: 'Plain and small is fine.', icon: 'leaf' },
+];
+export const HOLD_DAYS = 3; // weigh-ins stay out of the trend this long after you're better, while water comes back
+export const sickEps = () => memo('sick', () => clone((S.get('sick/main') || {}).eps || []).sort((a, b) => (a.from < b.from ? -1 : 1)));
+export const sickOn = k => sickEps().find(e => k >= e.from && k <= (e.to || today())) || null;
+export const sickNow = () => sickEps().find(e => !e.to) || null;
+export const easeDay = k => !sickOn(k) && sickEps().some(e => e.to && addD(e.to, 1) === k);
+// The episode a weigh-in is held for (sick that day, or up to HOLD_DAYS after), or null.
+export const weightHeld = k => sickOn(k) || sickEps().find(e => e.to && k > e.to && k <= addD(e.to, HOLD_DAYS)) || null;
+export const isGut = e => (e.sy || []).some(x => x === 'Vomiting' || x === 'Diarrhea');
+export const sickText = e => (e.sy || []).length ? e.sy.map((x, i) => (i ? x.toLowerCase() : x)).join(', ') : 'Sick';
+export const sickCount = (from, to) => { let n = 0; for (let k = from; k <= to; k = addD(k, 1)) if (sickOn(k)) n++; return n; };
+// Save an episode. Any it overlaps are folded into it, so a day is never in two.
+export function saveSick(e) {
+  const end = x => x.to || '9999', eps = clone(sickEps()).filter(x => x.id !== e.id), hit = eps.filter(x => x.from <= end(e) && end(x) >= e.from);
+  const m = { ...clone(e), id: e.id || uid(), sy: [...new Set([...(e.sy || []), ...hit.flatMap(x => x.sy || [])])], note: [e.note, ...hit.map(x => x.note)].filter(Boolean).join(' · ') };
+  for (const x of hit) { if (x.from < m.from) m.from = x.from; if (!x.to || !m.to) m.to = null; else if (x.to > m.to) m.to = x.to; }
+  S.put('sick/main', { eps: [...eps.filter(x => !hit.includes(x)), m] });
+  return m;
+}
+export function delSick(id) { S.put('sick/main', { eps: clone(sickEps()).filter(x => x.id !== id) }); }
+// A sudden drop since the last weigh-in (within 3 days) that isn't explained by a sick day yet: {lbs, since} or null.
+export function bigDrop(T = today()) {
+  const d = S.get('days/' + T); if (!d || !(d.weight > 0) || d.wAsk || weightHeld(T)) return null;
+  for (let i = 1; i <= 3; i++) { const k = addD(T, -i), w = S.get('days/' + k)?.weight; if (w > 0) { const lbs = Math.round((w - d.weight) * 10) / 10; return lbs >= 3 && lbs / w >= 0.015 ? { lbs, since: k } : null; } }
+  return null;
+}

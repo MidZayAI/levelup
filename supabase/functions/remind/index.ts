@@ -64,9 +64,21 @@ function photoDue(ph: any, date: string) {
   return (Date.parse(date) - Date.parse(last)) / 864e5 >= 14;
 }
 
+// Same rules as the app. "sick" = marked sick that day; "ease" = first day back.
 // deno-lint-ignore no-explicit-any
-function decide(type: string, day: any, cfg: any, weekend: boolean, photo = false) {
+function sickState(doc: any, date: string) {
+  // deno-lint-ignore no-explicit-any
+  const eps: any[] = doc?.eps || [];
+  if (eps.some((e) => e.from <= date && (!e.to || e.to >= date))) return "sick";
+  const y = new Date(Date.parse(date) - 864e5).toISOString().slice(0, 10);
+  return eps.some((e) => e.to === y) ? "ease" : "";
+}
+
+// deno-lint-ignore no-explicit-any
+function decide(type: string, day: any, cfg: any, weekend: boolean, photo = false, sick = "") {
   const done = day?.done || {};
+  // Sick: one gentle check-in at the evening time, nothing else.
+  if (sick === "sick") return type === "eve" ? { title: "Quick check-in", body: "Take a few sips of something. Feeling any better? Tap to update.", url: "#today" } : null;
   const hs = habitsOf(cfg);
   if (type === "wake") {
     const up = day?.wake || day?.sleep;
@@ -81,7 +93,7 @@ function decide(type: string, day: any, cfg: any, weekend: boolean, photo = fals
   }
   if (type === "risk") {
     const req = hs.filter((h) => h.sched === "daily" || (h.sched === "weekdays" && !weekend));
-    const got = req.filter((h) => done[h.id]).length, need = Math.ceil(req.length * 0.6) - got;
+    const got = req.filter((h) => done[h.id]).length, need = Math.ceil(req.length * (sick === "ease" ? 0.3 : 0.6)) - got;
     if (!req.length || need <= 0) return null;
     return { title: "Keep your streak alive", body: `${need} more check-off${need > 1 ? "s" : ""} tonight keeps your streak going.`, url: "#today" };
   }
@@ -166,7 +178,9 @@ Deno.serve(async (req) => {
           if (!(pk in days)) days[pk] = (await rest(`docs?user_id=eq.${s.user_id}&path=eq.photos/main&select=data`))[0]?.data || null;
           photo = photoDue(days[pk], L.date);
         }
-        const msg = decide(type, days[dk], cfg, L.weekend, photo);
+        const sk = `${s.user_id}/sick`;
+        if (!(sk in days)) days[sk] = (await rest(`docs?user_id=eq.${s.user_id}&path=eq.sick/main&deleted=eq.false&select=data`))[0]?.data || null;
+        const msg = decide(type, days[dk], cfg, L.weekend, photo, sickState(days[sk], L.date));
         last[type] = L.date; changed = true;
         if (msg && await send(s, msg, k)) sent++;
       }

@@ -425,3 +425,13 @@ body.veil #view{filter:blur(28px)}
 .moment{overflow-y:auto;overscroll-behavior:contain;place-items:start}.mbox{margin:auto}
 .mbox>#mbtn{position:sticky;bottom:0;z-index:2}
 .urge{place-items:start}.urge>*{margin:auto}
+
+/* ---------- sick days ---------- */
+.sickc{border-color:color-mix(in srgb,var(--teal) 55%,var(--line))}.sickc .hi{background:var(--teal);color:#fff}
+.rt-ic.sick{background:var(--teal);border-bottom-color:color-mix(in srgb,var(--teal) 70%,#000);width:72px;height:72px;border-radius:24px}
+.skd{display:flex;gap:10px;margin-top:16px}.skd label{flex:1;min-width:0;text-align:left;font-weight:800;font-size:13px;color:var(--mut)}.skd input{display:block;width:100%;margin-top:4px}
+.sk textarea{width:100%;margin-top:12px}.skh{text-align:left;font-size:13px;font-weight:700;background:var(--soft);border-radius:14px;padding:12px 14px;margin-top:12px}
+.hgrid i.sick,.cal i.sick{background:var(--teal);color:#fff}
+.skl{margin-top:16px;padding-top:14px;border-top:2px solid var(--line)}.skl .row b{color:var(--head)}
+.ske{display:block;width:100%;text-align:left;background:var(--soft);border:0;border-radius:14px;padding:10px 14px;margin-top:8px;font:inherit;color:inherit;cursor:pointer}.ske b{display:block;color:var(--head)}.ske small{color:var(--mut);font-weight:700}
+.sk textarea{background:var(--soft);color:var(--ink);border:2px solid var(--line);border-radius:14px;padding:12px 14px;font:inherit;font-weight:700;resize:vertical}

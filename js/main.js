@@ -87,7 +87,7 @@ function railHTML() {
     <p class="mut small">You're <b style="color:var(--head)">#${rk}</b> with ${G.weekXP(G.wkStart(T))} XP this week. ${rk <= 3 ? 'Promotion zone!' : rk >= 8 ? 'Demotion zone. Earn XP to climb.' : 'Top 3 move up.'}</p></div>
   <div class="card"><div class="row"><h3 class="sp">Daily quests</h3><a href="#quests" class="small" style="color:var(--blue);font-weight:800">View all</a></div>
     ${qs.map(q => { const p = Math.min(Q.progress(q, T), q.target); return `<div style="margin:10px 0"><div class="small" style="font-weight:800;color:var(--head)">${esc(q.label)}</div><div class="row" style="gap:8px;margin-top:6px"><div class="pbar sm gold sp"><i style="width:${p / q.target * 100}%"></i></div>${q.claimed ? ic('check') : CHEST(false, 'mini')}</div></div>`; }).join('')}</div>
-  <div class="card"><div class="row" style="gap:12px">${FLAME()}<div><h3 style="margin:0">${s.s} day streak</h3><p class="mut small">${s.todayOk ? 'Today counts. Nice.' : 'Check off 60% of today\'s habits to keep it.'}</p></div></div></div>`;
+  <div class="card"><div class="row" style="gap:12px">${FLAME()}<div><h3 style="margin:0">${s.s} day streak</h3><p class="mut small">${s.todayOk ? 'Today counts. Nice.' : s.hist[T] === 'sick' ? 'Paused while you recover.' : 'Check off 60% of today\'s habits to keep it.'}</p></div></div></div>`;
 }
 // Only touch the page when the markup actually changed (no needless repaints).
 const setH = (el, h) => { if (el && el.__h !== h) { el.innerHTML = h; el.__h = h; } };
