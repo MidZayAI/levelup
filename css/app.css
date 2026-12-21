@@ -420,3 +420,8 @@ body.veil #view{filter:blur(28px)}
 .wcard{border-radius:28px;padding:40px 24px;min-height:300px;display:grid;align-content:center;gap:10px;color:#fff;cursor:pointer;border-bottom:6px solid #0003}
 .wcard p{font-weight:900;text-transform:uppercase;letter-spacing:.08em;opacity:.85;font-size:13px}.wcard h2{color:#fff;font-size:clamp(34px,10vw,52px);line-height:1.05;word-break:break-word}.wcard span{font-weight:700;opacity:.92}
 .wcard.orange{background:var(--orange)}.wcard.gold{background:var(--gold);color:#3a2a00}.wcard.gold h2{color:#3a2a00}.wcard.blue{background:var(--blue)}.wcard.good{background:var(--good)}.wcard.teal{background:var(--teal)}
+
+/* Popups taller than the screen scroll, and their main button always stays in view. */
+.moment{overflow-y:auto;overscroll-behavior:contain;place-items:start}.mbox{margin:auto}
+.mbox>#mbtn{position:sticky;bottom:0;z-index:2}
+.urge{place-items:start}.urge>*{margin:auto}

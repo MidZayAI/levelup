@@ -275,6 +275,8 @@ Object.assign(actions, {
     const g = G.game(); g.focus = { week: b.dataset.w || wkStart(ctx.T), id: b.dataset.id }; G.saveGame(g); fx.toast('Focus set: 1.5x XP on it all week.');
     document.querySelectorAll('[data-a=focus]').forEach(x => x.classList.toggle('pri', x === b));
     fx.sfx.tap();
+    const m = b.closest('#moment') && document.querySelector('#mbtn'); // picked from the weekly review: that's the last step, so move on
+    if (m) setTimeout(() => { if (m.isConnected) m.click(); }, 600);
   },
   urge(b, ctx) {
     const T = ctx.T, d = G.day(T); d.cnt = d.cnt || {};

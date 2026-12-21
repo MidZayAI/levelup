@@ -83,6 +83,7 @@ function next() {
   if (m.confetti) confetti();
   (m.stats || []).forEach((s, i) => typeof s.value === 'number' ? countUp($('#ms' + i), s.value, 900, s.prefix || '', s.suffix || '') : ($('#ms' + i).textContent = s.value));
   if (m.onShow) setTimeout(() => m.onShow(o), 380);
-  const b = $('#mbtn'); b.focus();
+  o.scrollTop = 0;
+  const b = $('#mbtn'); b.focus({ preventScroll: true });
   b.onclick = () => { o.className = 'moment'; o.innerHTML = ''; m.then && m.then(); setTimeout(next, 120); };
 }
